@@ -1,0 +1,107 @@
+{
+ "updated": "2026-12-19T19:45:13.133Z",
+ "downloads": {
+  "total": 44,
+  "systems": {
+   "windows": 17,
+   "macos": 9,
+   "linux": 18
+  }
+ },
+ "installs": {
+  "total": 4,
+  "systems": {
+   "windows": 4,
+   "macos": 0,
+   "linux": 0
+  }
+ },
+ "active": {
+  "day": {
+   "start": "2026-12-19",
+   "users": 1,
+   "systems": {
+    "windows": 1,
+    "macos": 0,
+    "linux": 0
+   }
+  },
+  "week": {
+   "start": "2026-12-14",
+   "users": 4,
+   "systems": {
+    "windows": 4,
+    "macos": 0,
+    "linux": 0
+   }
+  },
+  "month": {
+   "start": "2026-12",
+   "users": 4,
+   "systems": {
+    "windows": 4,
+    "macos": 0,
+    "linux": 0
+   }
+  }
+ },
+ "history": {
+  "day": {
+   "2026-12-13": 2,
+   "2026-12-14": 2,
+   "2026-12-15": 1,
+   "2026-12-16": 3,
+   "2026-12-17": 1,
+   "2026-12-18": 1,
+   "2026-12-19": 1
+  },
+  "week": {
+   "2026-12-07": 1,
+   "2026-12-14": 4
+  },
+  "month": {
+   "2026-12": 4
+  }
+ },
+ "base": {
+  "day": {
+   "id": "2026-12-19",
+   "from": {
+    "windows": 9,
+    "macos": 1,
+    "linux": 0
+   },
+   "last": {
+    "windows": 10,
+    "macos": 1,
+    "linux": 0
+   }
+  },
+  "week": {
+   "id": "2026-12-14",
+   "from": {
+    "windows": 1,
+    "macos": 0,
+    "linux": 0
+   },
+   "last": {
+    "windows": 5,
+    "macos": 0,
+    "linux": 0
+   }
+  },
+  "month": {
+   "id": "2026-12",
+   "from": {
+    "windows": 0,
+    "macos": 0,
+    "linux": 0
+   },
+   "last": {
+    "windows": 4,
+    "macos": 0,
+    "linux": 0
+   }
+  }
+ }
+}
