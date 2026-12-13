@@ -17,6 +17,7 @@ dirs.workspace = true
 egui-phosphor = "0.15"
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "clipboard", "links", "accesskit"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+memmap2 = "0.9"
 rfd = "0.18"
 serde.workspace = true
 serde_json.workspace = true
@@ -30,7 +31,6 @@ eframe = { version = "0.38", default-features = false, features = ["x11", "wayla
 trash = "5"
 
 [target.'cfg(windows)'.dependencies]
-memmap2 = "0.9"
 raw-window-handle = "0.6"
 tray-icon = { version = "0.28", default-features = false }
 windows = { version = "0.101", features = [

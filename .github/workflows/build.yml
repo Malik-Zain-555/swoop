@@ -84,7 +84,7 @@ jobs:
           ~/.local/bin/swoop --version
           ~/.local/bin/hyper-dl --version
           xvfb-run -a -s "-screen 0 1200x900x24" bash -c '
-            ~/.local/bin/swoop & pid=$!
+            ~/.local/bin/swoop "https://www.youtube.com/watch?v=aqz-KE-bpKQ" & pid=$!
             sleep 12
             import -window root shots/linux-${{ matrix.arch }}.png
             kill $pid'
@@ -100,7 +100,7 @@ jobs:
           sh packaging/install.sh
           codesign --verify --deep --strict /Applications/Swoop.app
           lipo -archs /Applications/Swoop.app/Contents/MacOS/Swoop
-          open /Applications/Swoop.app
+          open /Applications/Swoop.app --args "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
           sleep 12
           pgrep -x Swoop
           screencapture -x shots/mac.png || true

@@ -901,7 +901,7 @@ impl Window {
         ui.add_space((ui.available_height() * 0.16).max(8.0));
         ui.label(RichText::new("Get a video").font(strong(22.0)));
         ui.add_space(12.0);
-        let paste = (icon::PASTE, "Paste a link".to_string(), "Copy the address of a video and press Ctrl+V here. Several at once are fine.".to_string());
+        let paste = (icon::PASTE, "Paste a link".to_string(), format!("Copy the address of a video and press {}+V here. Several at once are fine.", if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }));
         let key = self.core.settings().hotkey.label();
         let wheel = (icon::WHEEL, format!("Hold {key}"), "Point at a video in your browser, hold the keys, move to a format and let go.".to_string());
         let ways = if cfg!(windows) { vec![paste, wheel] } else { vec![paste] };

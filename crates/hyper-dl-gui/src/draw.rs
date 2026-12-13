@@ -37,7 +37,7 @@ const BUTTON: f32 = 32.0;
 static FONTS: LazyLock<Vec<FontRef<'static>>> = LazyLock::new(|| {
     let main = ["seguisb.ttf", "segoeui.ttf"].into_iter().map(crate::fonts::get);
     let icons = std::iter::once(Some(egui_phosphor::Variant::Regular.font_bytes()));
-    let all = main.chain(icons).chain(crate::fonts::OTHERS.into_iter().map(crate::fonts::get));
+    let all = main.chain(icons).chain(crate::fonts::OTHERS.iter().map(|f| crate::fonts::get(f)));
     all.filter_map(|f| FontRef::try_from_slice_and_index(f?, 0).ok()).collect()
 });
 
