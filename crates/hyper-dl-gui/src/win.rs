@@ -82,7 +82,13 @@ pub fn clipboard() -> Option<String> {
         Some(text)
     }
     unsafe {
-        OpenClipboard(None).ok()?;
+        // Other programs read it at the same moment, right after something was copied.
+        if !(0..10).any(|n| {
+            std::thread::sleep(Duration::from_millis(if n == 0 { 0 } else { 10 }));
+            OpenClipboard(None).is_ok()
+        }) {
+            return None;
+        }
         let t = text();
         let _ = CloseClipboard();
         t

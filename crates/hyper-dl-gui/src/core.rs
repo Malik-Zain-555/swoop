@@ -12,7 +12,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{
-        atomic::{AtomicU64, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
         Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -63,6 +63,9 @@ pub struct Job {
     task: Mutex<Option<AbortHandle>>,
     control: Mutex<Arc<Control>>,
     pub ended: Mutex<Option<Instant>>,
+    /// The user does not want to see this one in the corner of the screen.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub hidden: AtomicBool,
 }
 
 impl Job {
@@ -326,6 +329,7 @@ impl Core {
             task: Mutex::default(),
             control: Mutex::default(),
             ended: Mutex::default(),
+            hidden: AtomicBool::new(false),
         });
         self.jobs.lock().unwrap().push(job.clone());
         job

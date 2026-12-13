@@ -6,29 +6,45 @@ Download videos by pointing at them. Hold a key over a video in your browser, sw
 
 YouTube, Instagram, X, TikTok, Reddit, plain video files, and through [yt-dlp](https://github.com/yt-dlp/yt-dlp) many other sites.
 
+![The Swoop window](site/window.png)
+
 ## Install
 
-Get the file for your system from the **Releases** page.
+**[Open the download page](https://malik-zain-555.github.io/swoop/)**. It picks the file for your system. Or choose here:
 
-| System | File | Then |
+| System | Get | Then |
 |---|---|---|
-| Windows 10, 11 | `Swoop.exe` | Open it and press Install. It is in the Start menu from then on |
-| Debian, Ubuntu | `swoop.deb` | `sudo apt install ./swoop.deb` |
-| Other Linux | `swoop-linux.tar.gz` | Unpack it and run `Swoop` |
-| macOS (Apple silicon) | `Swoop-mac.zip` | Unpack it and move Swoop to Applications |
+| Windows 10, 11 | [Swoop.exe](https://github.com/Malik-Zain-555/swoop/releases/latest/download/Swoop.exe) | Open it and press Install. It is in the Start menu from then on |
+| macOS 11 or later | [Swoop-mac.dmg](https://github.com/Malik-Zain-555/swoop/releases/latest/download/Swoop-mac.dmg) | Drag Swoop to Applications. For Apple and Intel chips |
+| Debian, Ubuntu | [amd64](https://github.com/Malik-Zain-555/swoop/releases/latest/download/swoop-amd64.deb), [arm64](https://github.com/Malik-Zain-555/swoop/releases/latest/download/swoop-arm64.deb) | `sudo apt install ./swoop-amd64.deb` |
+| Any other Linux from 2022 on | the command below | Open it from the app menu |
 
-The files are not signed, so Windows and macOS ask before the first start. On Windows: More info, Run anyway. On macOS: System
-Settings, Privacy & Security, Open Anyway.
+Or with one command, which also updates Swoop later:
+
+```
+# macOS and Linux
+curl -fsSL https://github.com/Malik-Zain-555/swoop/releases/latest/download/install.sh | sh
+# Windows, in PowerShell
+irm https://github.com/Malik-Zain-555/swoop/releases/latest/download/install.ps1 | iex
+```
+
+The files are not signed, so Windows and macOS ask before the first start when you downloaded them with a browser. On Windows: More
+info, Run anyway. On macOS: System Settings, Privacy & Security, Open Anyway. With the commands nothing asks.
 
 Swoop uses `ffmpeg` and `yt-dlp`. If they are missing it says so, and on Windows installs them with one click through winget.
 
-The wheel, the tray icon and starting with the system are there on Windows only. Linux and macOS have the window.
+The wheel, the popup, the tray icon and starting with the system are there on Windows only. Linux and macOS have the window.
+
+To remove it: Installed apps on Windows, `curl -fsSL https://github.com/Malik-Zain-555/swoop/releases/latest/download/install.sh | sh -s -- --uninstall` on macOS and Linux.
 
 ## Use
 
 * **The wheel:** point at a video or a link to one in your browser, hold **Alt+Q**, move towards a format and let go. It opens only
   where there is a video. Scroll on a piece with dots for more choices. Let go in the middle, or press Esc, to cancel.
-* **The window:** paste one or more links. For a single video you can choose the name, the folder, subtitles, dubs and the part to keep.
+* **The window:** paste a link and press Download. Choose Video or Audio and the quality if you like. **More options** has the name, the
+  folder, subtitles, dubs and the part to keep, and stays open once you opened it. Several links at once are fine.
+* **The popup:** shows downloads from the wheel in the corner of the screen, with buttons to pause, resume, stop, try again, open the file
+  or its folder. Copy a video link and it offers to download that too.
 * Subtitles and dubs go into the video file, where the player lets you switch. Settings has the languages to take by default.
 * Closing the window keeps the wheel working. Quit from the tray icon.
 
@@ -69,10 +85,11 @@ crates/hyper-dl/       the engine: one extractor for each site, a segmented down
 crates/hyper-dl-cli/   the command line
 crates/hyper-dl-gui/   Swoop: the window, and for Windows the wheel (wheel.rs), finding the video under the pointer
                        (link.rs) and the installer (install.rs)
-packaging/  stats/     Linux and macOS files, and the service that counts users
+packaging/  site/      the installers, Linux and macOS files, and the download page
+stats/                 the service that counts users
 ```
 
-Pushing a tag like `v0.4.0` makes GitHub build everything and publish a release.
+Pushing a tag like `v0.5.0` makes GitHub build everything, try each installer and publish a release.
 
 ## Known limits
 

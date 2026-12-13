@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore: ["site/**", "**.md"]
   pull_request:
 permissions:
   contents: read
@@ -16,37 +17,118 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, name: windows }
-          - { os: ubuntu-22.04, name: linux }
+          - { os: ubuntu-22.04, name: linux, arch: x86_64, deb: amd64 }
+          - { os: ubuntu-22.04-arm, name: linux, arch: aarch64, deb: arm64 }
           - { os: macos-latest, name: mac }
     runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - if: matrix.name == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libgtk-3-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libgtk-3-dev xvfb imagemagick libgl1-mesa-dri libxkbcommon-x11-0
       - run: cargo test --workspace
-      - run: node --test stats
-        if: matrix.name == 'linux'
-      - run: cargo build --release --workspace
+      - run: node --test stats/*.test.mjs
+        if: matrix.arch == 'x86_64'
+      - run: mkdir out
       - name: Windows files
         if: matrix.name == 'windows'
-        shell: bash
-        run: mkdir out && cp target/release/Swoop.exe out/ && cp target/release/hyper-dl.exe out/
+        run: |
+          cargo build --release --workspace
+          cp target/release/Swoop.exe target/release/hyper-dl.exe packaging/install.ps1 out/
       - name: Linux files
         if: matrix.name == 'linux'
         run: |
+          cargo build --release --workspace
           cargo install cargo-deb --locked
-          mkdir out
-          cargo deb -p hyper-dl-gui --no-build --output out/swoop.deb
-          tar czf out/swoop-linux.tar.gz -C target/release Swoop hyper-dl
+          cargo deb -p hyper-dl-gui --no-build --output "out/swoop-${{ matrix.deb }}.deb"
+          mkdir pack
+          cp target/release/Swoop pack/swoop
+          cp target/release/hyper-dl packaging/swoop.desktop packaging/swoop.png pack/
+          tar czf "out/swoop-linux-${{ matrix.arch }}.tar.gz" -C pack swoop hyper-dl swoop.desktop swoop.png
+          if [ "${{ matrix.arch }}" = x86_64 ]; then cp packaging/install.sh out/; fi
       - name: Mac files
         if: matrix.name == 'mac'
+        env: { MACOSX_DEPLOYMENT_TARGET: "11.0" }
         run: |
-          mkdir out
-          sh packaging/mac.sh target/release/Swoop "$(target/release/Swoop --version | cut -d' ' -f2)"
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo build --release --workspace --target x86_64-apple-darwin --target aarch64-apple-darwin
+          for p in Swoop hyper-dl; do
+            lipo -create "target/x86_64-apple-darwin/release/$p" "target/aarch64-apple-darwin/release/$p" -output "$p"
+          done
+          sh packaging/mac.sh Swoop "$(./Swoop --version | cut -d' ' -f2)"
           ditto -c -k --keepParent Swoop.app out/Swoop-mac.zip
-      - uses: actions/upload-artifact@v4
-        with: { name: "${{ matrix.name }}", path: out }
+          cp hyper-dl out/hyper-dl-mac
+          mkdir disk && cp -R Swoop.app disk/ && ln -s /Applications disk/Applications
+          hdiutil create -volname Swoop -srcfolder disk -format UDZO out/Swoop-mac.dmg
+
+      # The installers get these files the way they would get a release.
+      - name: Files for the installers
+        run: |
+          cp -R out served
+          cd served
+          if command -v sha256sum >/dev/null; then sha256sum * > ../sums; else shasum -a 256 * > ../sums; fi
+          mv ../sums SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          mkdir "$GITHUB_WORKSPACE/shots"
+      - name: Try the Linux installer
+        if: matrix.name == 'linux'
+        run: |
+          export SWOOP_FROM=http://127.0.0.1:8123
+          (cd served && exec python3 -m http.server 8123 >/dev/null 2>&1) & sleep 2
+          sh packaging/install.sh
+          cat ~/.local/share/applications/swoop.desktop
+          ~/.local/bin/swoop --version
+          ~/.local/bin/hyper-dl --version
+          xvfb-run -a -s "-screen 0 1200x900x24" bash -c '
+            ~/.local/bin/swoop & pid=$!
+            sleep 12
+            import -window root shots/linux-${{ matrix.arch }}.png
+            kill $pid'
+          sh packaging/install.sh --uninstall
+          test ! -e ~/.local/bin/swoop
+          sudo apt-get install -y "./out/swoop-${{ matrix.deb }}.deb"
+          swoop --version
+      - name: Try the Mac installer
+        if: matrix.name == 'mac'
+        run: |
+          export SWOOP_FROM=http://127.0.0.1:8123
+          (cd served && exec python3 -m http.server 8123 >/dev/null 2>&1) & sleep 2
+          sh packaging/install.sh
+          codesign --verify --deep --strict /Applications/Swoop.app
+          lipo -archs /Applications/Swoop.app/Contents/MacOS/Swoop
+          open /Applications/Swoop.app
+          sleep 12
+          pgrep -x Swoop
+          screencapture -x shots/mac.png || true
+          pkill -x Swoop
+          sh packaging/install.sh --uninstall
+          test ! -e /Applications/Swoop.app
+      - name: Try the Windows installer
+        if: matrix.name == 'windows'
+        shell: powershell
+        env: { SWOOP_QUIET: "1" }
+        run: |
+          $server = Start-Process python -ArgumentList '-m','http.server','8123' -WorkingDirectory served -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          $env:SWOOP_FROM = 'http://127.0.0.1:8123'
+          Invoke-RestMethod "$env:SWOOP_FROM/install.ps1" | Invoke-Expression
+          $app = "$env:LOCALAPPDATA\Programs\Swoop\Swoop.exe"
+          if (-not (Test-Path $app)) { throw 'not installed' }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Swoop.lnk")) { throw 'no shortcut' }
+          Invoke-RestMethod "$env:SWOOP_FROM/install.ps1" | Invoke-Expression
+          Start-Process $app '--uninstall','--quiet' -Wait
+          Start-Sleep 6
+          if (Test-Path $app) { throw 'not uninstalled' }
+          Stop-Process $server
+      - uses: actions/upload-artifact@v7
+        with: { name: "files-${{ matrix.name }}${{ matrix.arch }}", path: out }
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.name != 'windows'
+        with: { name: "shots-${{ matrix.name }}${{ matrix.arch }}", path: shots }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -54,9 +136,20 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
-        with: { path: out, merge-multiple: true }
-      - run: cd out && sha256sum * > SHA256SUMS.txt
-      - run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes
+      - uses: actions/download-artifact@v8
+        with: { path: out, pattern: "files-*", merge-multiple: true }
+      - run: cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - run: |
+          cat > notes.md <<END
+          **[Download page](https://malik-zain-555.github.io/swoop/)**, or pick a file below.
+
+          | System | File |
+          |---|---|
+          | Windows 10, 11 | \`Swoop.exe\` |
+          | macOS 11 or later | \`Swoop-mac.dmg\` |
+          | Debian, Ubuntu | \`swoop-amd64.deb\`, \`swoop-arm64.deb\` |
+          | Other Linux | \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sh\` |
+          END
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Swoop ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

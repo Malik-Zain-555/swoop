@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swoop: download videos</title>
+<meta name="description" content="Paste a link, press Download. Swoop saves videos from YouTube, Instagram, X, TikTok and Reddit. Free, for Windows, macOS and Linux.">
+<link rel="icon" href="icon.png">
+<style>
+  :root { --ground: #12131c; --card: #1f2231; --raised: #2b2f43; --text: #f1f2f8; --muted: #a2a8be; --ink: #22130a; --sun: #ffc04a; --ember: #ff7d5a; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--text); font: 17px/1.55 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 72px; }
+  header { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 22px; }
+  header img { width: 40px; height: 40px; }
+  header a { margin-left: auto; font-size: 16px; font-weight: 400; }
+  h1 { font-size: clamp(38px, 7vw, 68px); line-height: 1.05; letter-spacing: -.025em; margin: 72px 0 16px; max-width: 13ch; text-wrap: balance; }
+  h2 { font-size: 26px; letter-spacing: -.01em; margin: 72px 0 16px; }
+  p { max-width: 62ch; margin: 0 0 16px; }
+  .muted, .muted a { color: var(--muted); }
+  a { color: var(--sun); text-underline-offset: 3px; }
+  .get { display: inline-block; margin: 16px 0 10px; padding: 16px 30px; border-radius: 14px; background: linear-gradient(105deg, var(--sun), var(--ember)); color: var(--ink); font-size: 20px; font-weight: 600; text-decoration: none; }
+  .get:hover { filter: brightness(1.07); }
+  :focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  .window { display: block; width: 100%; height: auto; margin-top: 48px; border-radius: 14px; border: 1px solid var(--raised); }
+  .system { display: grid; grid-template-columns: 130px 1fr; gap: 4px 20px; padding: 20px 0; border-top: 1px solid var(--raised); }
+  .system h3 { margin: 0; font-size: 18px; }
+  .system > div { min-width: 0; }
+  .system p:last-child { margin-bottom: 0; }
+  .command { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 10px; padding: 6px 6px 6px 14px; margin: 0 0 12px; }
+  code { font: 14px/1.5 Consolas, ui-monospace, monospace; }
+  .command code { flex: 1; overflow-x: auto; white-space: nowrap; padding: 6px 0; }
+  button { font: inherit; font-size: 15px; color: var(--text); background: var(--raised); border: 0; border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: center; }
+  .pair img { width: 100%; height: auto; max-width: 440px; }
+  @media (max-width: 640px) { .system, .pair { grid-template-columns: 1fr; } h1 { margin-top: 48px; } }
+</style>
+<main>
+  <header><img src="icon.png" alt="">Swoop<a href="https://github.com/Malik-Zain-555/swoop">GitHub</a></header>
+
+  <h1>Paste a link. Keep the video.</h1>
+  <p>Swoop saves videos from YouTube, Instagram, X, TikTok, Reddit and many other sites. It is free and has no ads.</p>
+  <a class="get" id="get" href="#systems">Download Swoop</a>
+  <p class="muted" id="note">For Windows, macOS and Linux</p>
+  <img class="window" src="window.png" width="1040" height="560" alt="The Swoop window: a link, the video it leads to, its quality and one Download button">
+
+  <h2>On Windows, you don't even need the window</h2>
+  <div class="pair">
+    <p>Point at a video in your browser, hold Alt+Q, move to a format and let go. A small popup shows the progress, and you can pause, resume, stop or open the download right there.</p>
+    <img src="popup.png" width="582" height="306" alt="The popup with three downloads and their buttons">
+  </div>
+
+  <h2 id="systems">Install</h2>
+  <div class="system"><h3>Windows</h3><div>
+    <p><a href="https://github.com/Malik-Zain-555/swoop/releases/latest/download/Swoop.exe">Swoop.exe</a> for Windows 10 and 11. Open it and press Install. If Windows warns you, choose More info, then Run anyway.</p>
+    <p class="muted">Or in PowerShell, without the warning:</p>
+    <div class="command"><code>irm https://github.com/Malik-Zain-555/swoop/releases/latest/download/install.ps1 | iex</code><button>Copy</button></div>
+  </div></div>
+  <div class="system"><h3>macOS</h3><div>
+    <p>In Terminal. This is the easiest way, because macOS doesn't ask anything then:</p>
+    <div class="command"><code>curl -fsSL https://github.com/Malik-Zain-555/swoop/releases/latest/download/install.sh | sh</code><button>Copy</button></div>
+    <p class="muted">Or <a href="https://github.com/Malik-Zain-555/swoop/releases/latest/download/Swoop-mac.dmg">Swoop-mac.dmg</a>, for Apple and Intel chips. Drag Swoop to Applications. The first time, allow it in System Settings, Privacy &amp; Security, Open Anyway.</p>
+  </div></div>
+  <div class="system"><h3>Linux</h3><div>
+    <p>Any distribution from 2022 or later, on x86-64 or ARM:</p>
+    <div class="command"><code>curl -fsSL https://github.com/Malik-Zain-555/swoop/releases/latest/download/install.sh | sh</code><button>Copy</button></div>
+    <p class="muted">Or for Debian and Ubuntu: <a href="https://github.com/Malik-Zain-555/swoop/releases/latest/download/swoop-amd64.deb">swoop-amd64.deb</a>, <a href="https://github.com/Malik-Zain-555/swoop/releases/latest/download/swoop-arm64.deb">swoop-arm64.deb</a></p>
+  </div></div>
+  <p class="muted" style="margin-top:24px">Swoop uses ffmpeg and yt-dlp, and helps you get them if they are missing. The files are not signed, which is why Windows and macOS ask. Download only what you have the right to.</p>
+</main>
+<script>
+  const files = "https://github.com/Malik-Zain-555/swoop/releases/latest/download/";
+  const ua = navigator.userAgent;
+  const phone = /Android|iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const get = document.getElementById("get"), note = document.getElementById("note");
+  if (phone) {
+    get.textContent = "See how to install";
+    note.textContent = "Swoop runs on computers with Windows, macOS or Linux, not on phones";
+  } else if (/Windows/.test(ua)) {
+    get.textContent = "Download for Windows";
+    get.href = files + "Swoop.exe";
+    note.innerHTML = 'Windows 10 and 11. <a href="#systems">macOS, Linux and other ways</a>';
+  } else if (/Macintosh/.test(ua)) {
+    get.textContent = "Download for macOS";
+    get.href = files + "Swoop-mac.dmg";
+    note.innerHTML = 'Apple and Intel chips. <a href="#systems">Windows, Linux and other ways</a>';
+  } else if (/Linux|X11/.test(ua)) {
+    get.textContent = "Install on Linux";
+  }
+  for (const b of document.querySelectorAll(".command button")) {
+    b.onclick = async () => {
+      await navigator.clipboard.writeText(b.previousElementSibling.textContent);
+      b.textContent = "Copied";
+      setTimeout(() => (b.textContent = "Copy"), 1500);
+    };
+  }
+</script>
+</html>

@@ -39,6 +39,10 @@ fn main() -> eframe::Result {
             return Ok(());
         }
         if has("--install") {
+            // The new one could not start next to the old one.
+            if !settings::Settings::is_separate() && win::is_running() {
+                win::ask_to_quit();
+            }
             std::process::exit(install::install().is_err() as i32);
         }
         if let Some(i) = args.iter().position(|a| a == "--after") {

@@ -2,10 +2,10 @@
 //! Windows message loop, so they react at once no matter what the main window is doing.
 
 use crate::{
-    core::{size_text, Core, State, Thumb},
-    draw::{self, Action, Item, Link, View},
+    core::{size_text, Core, Job, State, Thumb},
+    draw::{self, Act, Action, Item, Link, Row, View},
     link::{odds, Finder, Found, Odds},
-    settings::{Hotkey, Quality},
+    settings::Hotkey,
     win,
 };
 use hyper_dl::{extractors::youtube::list_id, Resolved};
@@ -68,7 +68,9 @@ enum Event {
     Suspend,
     ShowMain,
     Scroll(i32),
-    Click(HWND),
+    /// The mouse button goes down or up, at a point in the window.
+    Down(HWND, i32, i32),
+    Click(HWND, i32, i32),
     Copied,
     Quit,
 }
@@ -88,7 +90,10 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         NEWS => {}
         WM_MOUSEWHEEL => push(Event::Scroll(((wp.0 >> 16) as u16 as i16) as i32)),
         WM_CLIPBOARDUPDATE => push(Event::Copied),
-        WM_LBUTTONUP => push(Event::Click(h)),
+        WM_LBUTTONDOWN | WM_LBUTTONUP => {
+            let (x, y) = (lp.0 as i16 as i32, (lp.0 >> 16) as i16 as i32);
+            push(if msg == WM_LBUTTONUP { Event::Click(h, x, y) } else { Event::Down(h, x, y) });
+        }
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         _ => return unsafe { DefWindowProcW(h, msg, wp, lp) },
     }
@@ -240,6 +245,24 @@ struct Press {
     up: Option<Instant>,
 }
 
+/// The progress pill as it is on the screen.
+struct Pill {
+    rows: Vec<Row>,
+    /// The downloads each row stands for.
+    jobs: Vec<Vec<u64>>,
+    hover: Option<(usize, Act)>,
+    x: i32,
+    y: i32,
+    scale: f32,
+}
+
+impl Pill {
+    /// The row and button at a point in the window.
+    fn at(&self, x: i32, y: i32) -> Option<(usize, Option<Act>)> {
+        draw::pill_at(&self.rows, x as f32 / self.scale, y as f32 / self.scale)
+    }
+}
+
 struct Overlay {
     core: Arc<Core>,
     wheel_window: Layer,
@@ -252,7 +275,9 @@ struct Overlay {
     last_bind: Instant,
     round: u64,
     hotkey: Option<Hotkey>,
-    pill: Option<(String, String, Option<u32>, bool)>,
+    pill: Option<Pill>,
+    /// Where in the pill the mouse button went down: the downloads and the button.
+    down: Option<(Vec<u64>, Option<Act>)>,
     /// A video link that was just copied.
     offer: Option<(String, Instant)>,
 }
@@ -327,7 +352,7 @@ fn run(core: Arc<Core>) -> windows::core::Result<()> {
     }
     let _tray = tray.build().ok();
 
-    let mut o = Overlay { core, wheel_window, pill_window, ask, news, tell, press: None, wheel: None, last_bind: Instant::now(), round: 0, hotkey: None, pill: None, offer: None };
+    let mut o = Overlay { core, wheel_window, pill_window, ask, news, tell, press: None, wheel: None, last_bind: Instant::now(), round: 0, hotkey: None, pill: None, down: None, offer: None };
     o.bind();
     win::watch_clipboard(o.pill_window.hwnd);
     loop {
@@ -404,13 +429,15 @@ impl Overlay {
                     }
                 }
             }
-            Event::Click(h) if h == self.pill_window.hwnd => {
-                if let Some((url, _)) = self.offer.take() {
-                    *self.core.inbox.lock().unwrap() = Some(url);
-                    self.core.repaint();
+            // A button counts only if it was the same one when the mouse went down, because rows can change meanwhile.
+            Event::Down(h, x, y) if h == self.pill_window.hwnd => self.down = self.in_pill(x, y),
+            Event::Click(h, x, y) if h == self.pill_window.hwnd => {
+                let (down, up) = (self.down.take(), self.in_pill(x, y));
+                if let Some((ids, act)) = up.filter(|u| down.as_ref() == Some(u)) {
+                    self.act(&ids, act);
                 }
-                win::show_main();
             }
+            Event::Down(..) => {}
             Event::Copied => {
                 // Only links that are certainly videos, and not those copied in our own window.
                 if self.core.settings().watch_clipboard && !win::main_in_front() {
@@ -420,7 +447,7 @@ impl Overlay {
                     }
                 }
             }
-            Event::Click(_) => {
+            Event::Click(..) => {
                 // Clicking a piece works as well. The key is still down, so this press stays.
                 let p = self.press.take();
                 self.release();
@@ -591,62 +618,144 @@ impl Overlay {
         self.wheel_window.show(&pic, w.center.x - half, w.center.y - half, alpha);
     }
 
-    /// Progress of downloads started from the wheel, for when the main window is not in sight.
-    fn update_pill(&mut self) {
-        const LINGER: Duration = Duration::from_millis(3000);
-        const LINGER_FAILED: Duration = Duration::from_secs(8);
-        let recent = |j: &&Arc<crate::core::Job>| {
-            let state = j.state();
-            let stay = if matches!(state, State::Failed(_)) { LINGER_FAILED } else { LINGER };
-            j.from_wheel && state != State::Cancelled && j.ended.lock().unwrap().is_none_or(|t| t.elapsed() < stay)
-        };
-        let jobs = self.core.jobs();
-        let shown: Vec<_> = jobs.iter().filter(recent).collect();
-        self.offer.take_if(|(_, t)| t.elapsed() > Duration::from_secs(7));
-        let new = if win::main_in_front() {
-            None
-        } else if self.offer.is_some() {
-            Some(("Video link copied".to_string(), "Click here to choose a format".to_string(), None, false))
-        } else if shown.is_empty() {
-            None
-        } else {
-            let running: Vec<_> = shown.iter().filter(|j| !j.state().is_over()).collect();
-            let speed: u64 = running.iter().map(|j| j.speed()).sum();
-            let rate = if speed > 0 { format!(", {}/s", size_text(speed)) } else { String::new() };
-            let many = shown.len() > 1;
-            let (title, detail, f, failed) = match (running.len(), shown.first()) {
-                (n, _) if many && n > 0 => {
-                    let f = shown.iter().map(|j| j.fraction()).sum::<f32>() / shown.len() as f32;
-                    (format!("Downloading {n} items"), format!("{:.0}%{rate}", f * 100.0), f, false)
+    fn in_pill(&self, x: i32, y: i32) -> Option<(Vec<u64>, Option<Act>)> {
+        let p = self.pill.as_ref()?;
+        let (i, act) = p.at(x, y)?;
+        Some((p.jobs[i].clone(), act))
+    }
+
+    /// A click in the pill, on a button or next to them.
+    fn act(&mut self, ids: &[u64], act: Option<Act>) {
+        let offer = if ids.is_empty() { self.offer.take() } else { None };
+        match (act, offer) {
+            (None, offer) => {
+                if let Some((url, _)) = offer {
+                    *self.core.inbox.lock().unwrap() = Some(url);
+                    self.core.repaint();
                 }
-                (_, Some(j)) => match j.state() {
-                    State::Failed(e) => (j.title(), e.lines().next().unwrap_or("").to_string(), 0.0, true),
-                    State::Done(_) => (j.title(), "Saved".into(), 1.0, false),
-                    State::Finishing => (j.title(), "Finishing".into(), 1.0, false),
-                    State::Downloading if j.is_paused() => (j.title(), "Paused".into(), j.fraction(), false),
-                    State::Downloading => (j.title(), format!("{:.0}%{rate}", j.fraction() * 100.0), j.fraction(), false),
-                    _ => (j.title(), format!("{}, starting", quality(j.quality)), 0.0, false),
-                },
-                _ => return,
-            };
-            Some((title, detail, Some((f * 298.0) as u32), failed))
-        };
-        if new == self.pill {
-            return;
+                return win::show_main();
+            }
+            (Some(Act::Save), Some((url, _))) => return self.core.download(&url, self.core.settings().quality, true),
+            _ => {}
         }
-        self.pill = new;
-        match &self.pill {
-            None => self.pill_window.hide(),
-            Some((t, d, f, failed)) => {
-                let (scale, area) = screen(pointer());
-                let pic = draw::pill(t, d, f.map(|f| f as f32 / 298.0), *failed, scale);
-                let edge = (16.0 * scale) as i32;
-                self.pill_window.show(&pic, area.right - pic.width() as i32 - edge, area.bottom - pic.height() as i32 - edge, 255);
+        for j in self.core.jobs().iter().filter(|j| ids.contains(&j.id)) {
+            let state = j.state();
+            match act {
+                Some(Act::Pause) if !state.is_over() => j.pause(true),
+                Some(Act::Resume) if !state.is_over() => j.pause(false),
+                Some(Act::Stop) if !state.is_over() => self.core.cancel(j),
+                Some(Act::Retry) if matches!(state, State::Failed(_) | State::Cancelled) => self.core.retry(j),
+                Some(Act::Hide) => j.hidden.store(true, Relaxed),
+                Some(Act::Open | Act::Folder) => {
+                    if let State::Done(p) = &state {
+                        if act == Some(Act::Open) { win::open(p) } else { win::reveal(p) }
+                        j.hidden.store(true, Relaxed);
+                    }
+                }
+                _ => {}
             }
         }
+        self.core.repaint();
+    }
+
+    /// Progress of downloads started from the wheel, for when the main window is not in sight.
+    fn update_pill(&mut self) {
+        const LINGER: Duration = Duration::from_secs(6);
+        const LINGER_FAILED: Duration = Duration::from_secs(12);
+        const MOST: usize = 3;
+        let p = pointer();
+        let on = self.pill.as_ref().and_then(|w| w.at(p.x - w.x, p.y - w.y));
+        // Nothing goes away under the pointer.
+        let kept: Vec<u64> = self.pill.iter().filter(|_| on.is_some()).flat_map(|w| w.jobs.concat()).collect();
+        let recent = |j: &&Arc<Job>| {
+            let stay = if matches!(j.state(), State::Failed(_)) { LINGER_FAILED } else { LINGER };
+            let fresh = j.ended.lock().unwrap().is_none_or(|t| t.elapsed() < stay);
+            j.from_wheel && !j.hidden.load(Relaxed) && (fresh || kept.contains(&j.id))
+        };
+        let all = self.core.jobs();
+        let shown: Vec<_> = all.iter().filter(recent).collect();
+        if on.is_none() {
+            self.offer.take_if(|(_, t)| t.elapsed() > Duration::from_secs(7));
+        }
+
+        let mut rows: Vec<(Row, Vec<u64>)> = vec![];
+        if !win::main_in_front() {
+            if self.offer.is_some() {
+                let (title, detail) = ("Video link copied".into(), "Click here to choose a format".into());
+                rows.push((Row { title, detail, acts: vec![Act::Save, Act::Hide], ..Default::default() }, vec![]));
+            }
+            if shown.len() > MOST {
+                rows.push((summary(&shown), shown.iter().map(|j| j.id).collect()));
+            } else {
+                rows.extend(shown.iter().map(|j| (row(j), vec![j.id])));
+            }
+        }
+        if rows.is_empty() {
+            if self.pill.take().is_some() {
+                self.pill_window.hide();
+            }
+            return;
+        }
+        let (rows, jobs): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
+        // New rows come in above, so the pointer may be on another one now. The next look finds out.
+        let hover = on.and_then(|(i, a)| Some((i, a?))).filter(|(i, a)| rows.get(*i).is_some_and(|r| r.acts.contains(a)));
+        if self.pill.as_ref().is_some_and(|w| w.rows == rows && w.jobs == jobs && w.hover == hover) {
+            return;
+        }
+        let (scale, area) = screen(p);
+        let pic = draw::pill(&rows, hover, scale);
+        let edge = (16.0 * scale) as i32;
+        let (x, y) = (area.right - pic.width() as i32 - edge, area.bottom - pic.height() as i32 - edge);
+        self.pill_window.show(&pic, x, y, 255);
+        self.pill = Some(Pill { rows, jobs, hover, x, y, scale });
     }
 }
 
-fn quality(q: Quality) -> String {
-    q.label()
+/// One download in the pill.
+fn row(j: &Job) -> Row {
+    let state = j.state();
+    let percent = j.fraction() * 100.0;
+    let rate = if j.speed() > 0 { format!(", {}/s", size_text(j.speed())) } else { String::new() };
+    let detail = match &state {
+        State::Failed(e) => e.lines().next().unwrap_or("").to_string(),
+        State::Cancelled => "Stopped".into(),
+        State::Done(_) => format!("Saved, {}", size_text(j.bytes().0)),
+        _ if j.is_paused() => format!("Paused at {percent:.0}%"),
+        State::Finishing => "Finishing".into(),
+        State::Downloading => format!("{percent:.0}%{rate}"),
+        _ => format!("{}, starting", j.quality.label()),
+    };
+    let acts = match &state {
+        State::Done(_) => vec![Act::Open, Act::Folder, Act::Hide],
+        State::Failed(_) | State::Cancelled => vec![Act::Retry, Act::Hide],
+        _ if j.is_paused() => vec![Act::Resume, Act::Stop, Act::Hide],
+        _ if j.can_pause() => vec![Act::Pause, Act::Stop, Act::Hide],
+        _ => vec![Act::Stop, Act::Hide],
+    };
+    let progress = (state != State::Cancelled).then_some((j.fraction() * 1000.0) as u32);
+    Row { title: j.title(), detail, progress, failed: matches!(state, State::Failed(_)), acts }
+}
+
+/// Many downloads in one row, with buttons for all of them.
+fn summary(jobs: &[&Arc<Job>]) -> Row {
+    let count = |f: fn(&State) -> bool| jobs.iter().filter(|j| f(&j.state())).count();
+    let (running, saved) = (count(|s| !s.is_over()), count(|s| matches!(s, State::Done(_))));
+    let fraction = jobs.iter().map(|j| j.fraction()).sum::<f32>() / jobs.len() as f32;
+    if running == 0 {
+        let other = jobs.len() - saved;
+        let detail = if other > 0 { format!("{other} did not finish") } else { "All done".into() };
+        let acts = if other > 0 { vec![Act::Retry, Act::Hide] } else { vec![Act::Hide] };
+        return Row { title: format!("{saved} items saved"), detail, progress: None, failed: other > 0, acts };
+    }
+    let speed: u64 = jobs.iter().filter(|j| !j.state().is_over()).map(|j| j.speed()).sum();
+    let rate = if speed > 0 { format!(", {}/s", size_text(speed)) } else { String::new() };
+    let paused = jobs.iter().filter(|j| !j.state().is_over()).all(|j| j.is_paused());
+    let percent = fraction * 100.0;
+    Row {
+        title: format!("Downloading {running} items"),
+        detail: if paused { format!("Paused at {percent:.0}%") } else { format!("{percent:.0}%{rate}") },
+        progress: Some((fraction * 1000.0) as u32),
+        failed: false,
+        acts: vec![if paused { Act::Resume } else { Act::Pause }, Act::Stop, Act::Hide],
+    }
 }

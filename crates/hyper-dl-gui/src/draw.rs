@@ -30,11 +30,15 @@ const OUTER: f32 = 218.0;
 const INNER: f32 = 112.0;
 /// Closer to the middle than this nothing is chosen.
 pub const DEAD_ZONE: f32 = 46.0;
-pub const PILL: (f32, f32) = (330.0, 62.0);
+/// Width of the progress pill, and height of each download in it.
+pub const PILL: (f32, f32) = (388.0, 68.0);
+const BUTTON: f32 = 32.0;
 
 static FONTS: LazyLock<Vec<FontRef<'static>>> = LazyLock::new(|| {
-    let names = ["seguisb.ttf", "segoeui.ttf"].into_iter().chain(crate::fonts::OTHERS);
-    names.filter_map(|f| FontRef::try_from_slice_and_index(crate::fonts::get(f)?, 0).ok()).collect()
+    let main = ["seguisb.ttf", "segoeui.ttf"].into_iter().map(crate::fonts::get);
+    let icons = std::iter::once(Some(egui_phosphor::Variant::Regular.font_bytes()));
+    let all = main.chain(icons).chain(crate::fonts::OTHERS.into_iter().map(crate::fonts::get));
+    all.filter_map(|f| FontRef::try_from_slice_and_index(f?, 0).ok()).collect()
 });
 
 /// Reading the fonts takes a moment, so do it before the first use.
@@ -383,18 +387,113 @@ fn short_host(u: &str) -> String {
     url::Url::parse(u).ok().and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_string())).unwrap_or_default()
 }
 
+/// What the buttons of the pill do.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Act {
+    Save,
+    Pause,
+    Resume,
+    Stop,
+    Retry,
+    Open,
+    Folder,
+    Hide,
+}
+
+impl Act {
+    fn symbol(self) -> &'static str {
+        use egui_phosphor::regular as p;
+        match self {
+            Act::Save => p::DOWNLOAD_SIMPLE,
+            Act::Pause => p::PAUSE,
+            Act::Resume => p::PLAY,
+            Act::Stop => p::STOP,
+            Act::Retry => p::ARROW_CLOCKWISE,
+            Act::Open => p::PLAY,
+            Act::Folder => p::FOLDER_OPEN,
+            Act::Hide => p::X,
+        }
+    }
+
+    /// Shown while the pointer is on the button.
+    fn name(self) -> &'static str {
+        match self {
+            Act::Save => "Download in your usual quality",
+            Act::Pause => "Pause",
+            Act::Resume => "Resume",
+            Act::Stop => "Stop this download",
+            Act::Retry => "Try again",
+            Act::Open => "Open the file",
+            Act::Folder => "Show in folder",
+            Act::Hide => "Hide this",
+        }
+    }
+}
+
+/// One download in the pill.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Row {
+    pub title: String,
+    pub detail: String,
+    /// In thousandths. Whole numbers, so that equal rows need no drawing.
+    pub progress: Option<u32>,
+    pub failed: bool,
+    pub acts: Vec<Act>,
+}
+
+impl Row {
+    /// The middle of a button, from the top left of the row.
+    fn button(&self, i: usize) -> (f32, f32) {
+        (PILL.0 - 12.0 - BUTTON * ((self.acts.len() - i) as f32 - 0.5), 28.0)
+    }
+}
+
+/// The row and the button at a point of the pill.
+pub fn pill_at(rows: &[Row], x: f32, y: f32) -> Option<(usize, Option<Act>)> {
+    if !(0.0..PILL.0).contains(&x) || y < 0.0 {
+        return None;
+    }
+    let i = (y / PILL.1) as usize;
+    let row = rows.get(i)?;
+    let on = |n: &usize| {
+        let (bx, by) = row.button(*n);
+        (x - bx).abs() < BUTTON / 2.0 && (y - i as f32 * PILL.1 - by).abs() < BUTTON / 2.0
+    };
+    Some((i, (0..row.acts.len()).find(on).map(|n| row.acts[n])))
+}
+
 /// The small progress display in the corner of the screen.
-pub fn pill(title: &str, detail: &str, fraction: Option<f32>, failed: bool, scale: f32) -> Pixmap {
+pub fn pill(rows: &[Row], hover: Option<(usize, Act)>, scale: f32) -> Pixmap {
     let (w, h) = PILL;
-    let mut c = Canvas::new(w, h, scale);
-    c.fill(&round_rect(0.0, 0.0, w, h, 12.0), GROUND, 0.97);
-    let t = c.fit(title, 16.0, w - 32.0);
-    c.text(&t, 16.0, 24.0, 16.0, TEXT, false);
-    let d = c.fit(detail, 13.5, w - 32.0);
-    c.text(&d, 16.0, 42.0, 13.5, if failed { CORAL } else { MUTED }, false);
-    if let Some(fraction) = fraction.filter(|_| !failed) {
-        c.fill(&round_rect(16.0, 49.0, w - 32.0, 4.0, 2.0), RAISED, 1.0);
-        c.fill_sweep(&round_rect(16.0, 49.0, ((w - 32.0) * fraction).max(4.0), 4.0, 2.0));
+    let mut c = Canvas::new(w, h * rows.len() as f32, scale);
+    c.fill(&round_rect(0.0, 0.0, w, h * rows.len() as f32, 14.0), GROUND, 0.98);
+    for (i, row) in rows.iter().enumerate() {
+        let top = i as f32 * h;
+        if i > 0 {
+            c.fill(&round_rect(16.0, top - 0.5, w - 32.0, 1.0, 0.5), RAISED, 0.8);
+        }
+        let on = hover.filter(|(r, _)| *r == i).map(|(_, a)| a);
+        let room = w - 16.0 - 22.0 - BUTTON * row.acts.len() as f32;
+        let t = c.fit(&row.title, 16.0, room);
+        c.text(&t, 16.0, top + 25.0, 16.0, TEXT, false);
+        let (detail, color) = match on {
+            Some(a) => (a.name(), TEXT),
+            None => (row.detail.as_str(), if row.failed { CORAL } else { MUTED }),
+        };
+        let d = c.fit(detail, 13.5, room);
+        c.text(&d, 16.0, top + 44.0, 13.5, color, false);
+        for (n, a) in row.acts.iter().enumerate() {
+            let (x, y) = row.button(n);
+            let lit = on == Some(*a);
+            if lit {
+                c.fill(&round_rect(x - 15.0, top + y - 15.0, 30.0, 30.0, 8.0), RAISED, 1.0);
+            }
+            c.text(a.symbol(), x, top + y + 6.5, 17.0, if lit { TEXT } else { MUTED }, true);
+        }
+        if let Some(p) = row.progress.filter(|_| !row.failed) {
+            c.fill(&round_rect(16.0, top + 54.0, w - 32.0, 4.0, 2.0), RAISED, 1.0);
+            c.fill_sweep(&round_rect(16.0, top + 54.0, ((w - 32.0) * p as f32 / 1000.0).max(4.0), 4.0, 2.0));
+        }
     }
     c.map
 }
@@ -466,6 +565,21 @@ mod tests {
         assert_eq!(i[4][1].action, Action::Playlist(Quality::Best));
     }
 
+    #[test]
+    fn buttons_of_the_pill_are_where_they_are_drawn() {
+        let row = Row { acts: vec![Act::Pause, Act::Stop, Act::Hide], ..Default::default() };
+        let rows = [row.clone(), row.clone()];
+        for (i, top) in [(0, 0.0), (1, PILL.1)] {
+            for n in 0..3 {
+                let (x, y) = row.button(n);
+                assert_eq!(pill_at(&rows, x, top + y), Some((i, Some(row.acts[n]))));
+            }
+            assert_eq!(pill_at(&rows, 20.0, top + 20.0), Some((i, None)));
+        }
+        assert_eq!(pill_at(&rows, 20.0, 2.0 * PILL.1 + 1.0), None);
+        assert_eq!(pill_at(&rows, -1.0, 5.0), None);
+    }
+
     /// Not a check: writes pictures to look at. HYPERDL_PICTURES=<folder> cargo test -p hyper-dl-gui pictures -- --ignored
     #[test]
     #[ignore]
@@ -486,7 +600,16 @@ mod tests {
         show("wheel-ready.png", Link::Ready(r), &ready, Some(1), cover.as_ref());
         show("wheel-loading.png", Link::Loading(url.into()), &items(Some(url), None), Some(6), None);
         show("wheel-failed.png", Link::Failed("This video is private".into()), &items(None, None), None, None);
-        pill("Big Buck Bunny 60fps 4K - Official Blender Foundation", "43%, 6.1 MB/s", Some(0.43), false, 1.5).save_png(dir.join("pill.png")).unwrap();
+        let row = |title: &str, detail: &str, progress, failed, acts: &[Act]| Row { title: title.into(), detail: detail.into(), progress, failed, acts: acts.to_vec() };
+        let long = "Big Buck Bunny 60fps 4K - Official Blender Foundation";
+        let one = [row(long, "43%, 6.1 MB/s", Some(430), false, &[Act::Pause, Act::Stop, Act::Hide])];
+        pill(&one, None, 1.5).save_png(dir.join("pill.png")).unwrap();
+        let three = [
+            row(long, "Paused at 43%", Some(430), false, &[Act::Resume, Act::Stop, Act::Hide]),
+            row("Sintel", "Saved, 5.4 MB", Some(1000), false, &[Act::Open, Act::Folder, Act::Hide]),
+            row("Something private", "This video is private", None, true, &[Act::Retry, Act::Hide]),
+        ];
+        pill(&three, Some((0, Act::Resume)), 1.5).save_png(dir.join("pills.png")).unwrap();
         for s in [16, 24, 32, 48, 128, 256] {
             image::RgbaImage::from_raw(s, s, icon(s)).unwrap().save(dir.join(format!("icon{s}.png"))).unwrap();
         }

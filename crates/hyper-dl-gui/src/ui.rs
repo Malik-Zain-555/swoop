@@ -40,6 +40,8 @@ mod icon {
     pub const CLEAR: &str = p::BROOM;
     pub const VIDEO: &str = p::FILM_STRIP;
     pub const INFO: &str = p::INFO;
+    pub const MORE: &str = p::CARET_DOWN;
+    pub const LESS: &str = p::CARET_UP;
 }
 
 #[derive(Clone, Copy)]
@@ -85,6 +87,7 @@ const INK: Color32 = c(draw::INK[0], draw::INK[1], draw::INK[2]);
 
 /// Wishes for the video that is being looked at.
 struct Custom {
+    quality: Quality,
     name: String,
     folder: PathBuf,
     /// Codes of the chosen languages.
@@ -99,6 +102,7 @@ impl Custom {
         let chosen = hyper_dl::subtitles::choose(&m.subtitles, &s.subtitle_languages);
         let dubs = m.dubs.iter().filter_map(|d| d.language.clone());
         Custom {
+            quality: usual(&offers(m), s.quality),
             name: m.title.clone(),
             folder: s.folder.clone(),
             subtitles: chosen.iter().map(|t| t.language.clone()).collect(),
@@ -258,7 +262,9 @@ impl Window {
         let Some(t) = url.and_then(|u| self.texture(ui.ctx(), u)) else { return };
         let (have, want) = (t.aspect_ratio(), rect.aspect_ratio());
         let cut = if have > want { vec2((1.0 - want / have) / 2.0, 0.0) } else { vec2(0.0, (1.0 - have / want) / 2.0) };
-        let uv = Rect::from_min_max(pos2(cut.x, cut.y), pos2(1.0 - cut.x, 1.0 - cut.y));
+        // Faces are in the upper part of tall pictures.
+        let top = cut.y * if have < 0.9 { 0.5 } else { 1.0 };
+        let uv = Rect::from_min_max(pos2(cut.x, top), pos2(1.0 - cut.x, 1.0 - 2.0 * cut.y + top));
         egui::Image::new(&t).uv(uv).corner_radius(radius).paint_at(ui, rect);
     }
 
@@ -419,8 +425,8 @@ impl Window {
                     self.edited = Some(Instant::now());
                 }
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                let ready = !self.link.trim().is_empty() || !self.many.is_empty();
-                go = self.primary(ui, "Download", vec2(124.0, 42.0), ready) || (enter && ready);
+                let (text, ready) = self.offer();
+                go = self.primary(ui, &text, vec2(124.0, 42.0), ready) || (enter && ready);
             });
         });
         if let Some(t) = self.edited {
@@ -432,16 +438,48 @@ impl Window {
             }
         }
         if go {
-            let q = self.core.settings().quality;
+            let t = self.link.clone();
             if self.many.is_empty() {
-                let t = self.link.clone();
                 self.open_link(&t);
-                self.many.extend(self.look.as_ref().map(|l| l.url.clone()));
             }
-            for url in std::mem::take(&mut self.many) {
-                self.core.download(&url, q, false);
-            }
+            self.take();
             self.close_link();
+        }
+    }
+
+    /// What the Download button says, and whether there is something to download.
+    fn offer(&self) -> (String, bool) {
+        let plain = "Download".to_string();
+        let Some(look) = self.look.as_ref().filter(|_| self.edited.is_none()) else {
+            return (plain, !self.link.trim().is_empty() || !self.many.is_empty());
+        };
+        match (&look.picked, &look.custom) {
+            (Some(p), _) => (format!("Download {}", p.len()), !p.is_empty()),
+            (_, Some(c)) => (plain, c.cut().is_ok()),
+            _ => (plain, true),
+        }
+    }
+
+    /// Download what is open, the way it was asked for. A link that is still being looked up comes in the usual quality.
+    fn take(&mut self) {
+        let settings = self.core.settings();
+        for url in std::mem::take(&mut self.many) {
+            self.core.download(&url, settings.quality, false);
+        }
+        let Some(look) = self.look.take() else { return };
+        let answer = look.answer.lock().unwrap().clone();
+        match answer {
+            Some(Ok(r)) if r.entries.len() > 1 => {
+                let mut which: Vec<usize> = look.picked.map_or_else(|| (0..r.entries.len()).collect(), |p| p.into_iter().collect());
+                which.sort_unstable();
+                self.core.download_some(&r, which, self.list_quality, false);
+            }
+            Some(Ok(r)) if r.entries.first().is_some_and(|e| e.media.is_some()) => {
+                let m = r.entries[0].media.as_ref().expect("just checked");
+                let want = look.custom.unwrap_or_else(|| Custom::new(m, &settings));
+                self.core.download_one(&r, want.quality, want.folder.clone(), want.extras(&m.title));
+            }
+            _ => self.core.download(&look.url, settings.quality, false),
         }
     }
 
@@ -478,20 +516,21 @@ impl Window {
         });
     }
 
+    /// Most people only want the video, so this shows what they get and one choice. The rest waits behind a button.
     fn single(&mut self, ui: &mut Ui, url: &str, r: &Arc<Resolved>) {
         let Some(m) = r.entries.first().and_then(|e| e.media.clone()) else { return };
         let settings = self.core.settings();
         let mut want = self.look.as_mut().and_then(|l| l.custom.take()).unwrap_or_else(|| Custom::new(&m, &settings));
-        let mut chosen = None;
+        let mut playlist = None;
         ui.horizontal_top(|ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(256.0, 144.0), Sense::hover());
+            let (rect, _) = ui.allocate_exact_size(vec2(200.0, 112.0), Sense::hover());
             self.picture(ui, rect, r.entries[0].thumb.as_deref(), 10);
             if r.entries[0].thumb.is_none() {
                 ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::VIDEO, FontId::proportional(40.0), self.p.muted);
             }
             if let Some(t) = m.meta.duration.map(time_text) {
                 let g = ui.painter().layout_no_wrap(t, strong(13.0), Color32::WHITE);
-                let tag = Rect::from_min_size(rect.right_bottom() - g.size() - vec2(20.0, 14.0), g.size() + vec2(12.0, 6.0));
+                let tag = Rect::from_min_size(rect.right_bottom() - g.size() - vec2(18.0, 12.0), g.size() + vec2(12.0, 6.0));
                 ui.painter().rect_filled(tag, 5, Color32::from_black_alpha(190));
                 ui.painter().galley(tag.min + vec2(6.0, 3.0), g, Color32::WHITE);
             }
@@ -499,38 +538,87 @@ impl Window {
             ui.vertical(|ui| {
                 ui.add(egui::Label::new(RichText::new(&m.title).font(strong(20.0))).truncate());
                 ui.add(egui::Label::new(RichText::new(facts(&m)).color(self.p.muted)).truncate());
-                ui.add_space(6.0);
-                self.wishes(ui, &m, &mut want);
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    self.choice(ui, &m, &mut want, settings.quality);
+                    if let Some(id) = list_id(url) {
+                        if ui.add(egui::Button::new("Whole playlist").min_size(vec2(0.0, 38.0))).clicked() {
+                            playlist = Some(format!("https://www.youtube.com/playlist?list={id}"));
+                        }
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let open = settings.more_options;
+                        let text = if open { format!("Fewer options {}", icon::LESS) } else { format!("More options {}", icon::MORE) };
+                        let b = egui::Button::new(RichText::new(text).color(self.p.muted)).fill(Color32::TRANSPARENT);
+                        if ui.add(b.min_size(vec2(0.0, 38.0))).clicked() {
+                            self.core.change(|s| s.more_options = !open);
+                        }
+                    });
+                });
             });
         });
-        ui.add_space(10.0);
-        let cut = want.cut();
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            for (q, label) in offers(&m) {
-                let mut text = egui::text::LayoutJob::default();
-                let part = |font_id, color| egui::TextFormat { font_id, color, valign: Align::Center, ..Default::default() };
-                text.append(&label, 0.0, part(strong(15.5), self.p.text));
-                // The size of a part is not known.
-                if let Some(s) = size_for(&m, q).filter(|_| matches!(cut, Ok(None))) {
-                    text.append(&size_text(s), 8.0, part(FontId::proportional(13.0), self.p.muted));
-                }
-                if ui.add_enabled(cut.is_ok(), egui::Button::new(text).min_size(vec2(0.0, 38.0))).clicked() {
-                    chosen = Some(q);
-                }
-            }
-            if let Some(id) = list_id(url) {
-                if ui.add(egui::Button::new("Show the whole playlist").min_size(vec2(0.0, 38.0))).clicked() {
-                    self.open_link(&format!("https://www.youtube.com/playlist?list={id}"));
-                }
-            }
-        });
-        if let Some(q) = chosen {
-            self.core.download_one(r, q, want.folder.clone(), want.extras(&m.title));
-            self.close_link();
-        } else if let Some(l) = self.look.as_mut().filter(|l| l.url == url) {
+        // A mistake in there has to stay in sight, because it stops the download.
+        if settings.more_options || want.cut().is_err() {
+            ui.add_space(12.0);
+            self.wishes(ui, &m, &mut want);
+        }
+        if let Some(l) = self.look.as_mut().filter(|l| l.url == url) {
             l.custom = Some(want);
         }
+        if let Some(p) = playlist {
+            self.open_link(&p);
+        }
+    }
+
+    /// Video or sound, and how good.
+    fn choice(&mut self, ui: &mut Ui, m: &MediaManifest, want: &mut Custom, preferred: Quality) {
+        let all = offers(m);
+        let is_sound = |q: Quality| q.parts().0;
+        let is_video = |q: Quality| matches!(q, Quality::Best | Quality::Height(_));
+        if !m.is_photo() {
+            Frame::new().fill(self.p.ground).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(3)).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for (name, sound) in [("Video", false), ("Audio", true)] {
+                    let fits = |q: Quality| if sound { is_sound(q) } else { is_video(q) };
+                    let on = fits(want.quality);
+                    let text = RichText::new(name).font(strong(15.0)).color(if on { self.p.text } else { self.p.muted });
+                    let b = egui::Button::new(text).fill(if on { self.p.hover } else { Color32::TRANSPARENT }).min_size(vec2(70.0, 32.0));
+                    let r = ui.add(b);
+                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));
+                    if r.clicked() && !on {
+                        let some: Vec<_> = all.iter().filter(|(q, _)| fits(*q)).cloned().collect();
+                        want.quality = usual(&some, preferred);
+                    }
+                }
+            });
+        }
+        let cut = !matches!(want.cut(), Ok(None));
+        let text = |q: Quality, label: &str| {
+            let mut t = egui::text::LayoutJob::default();
+            let part = |font_id, color| egui::TextFormat { font_id, color, valign: Align::Center, ..Default::default() };
+            t.append(label, 0.0, part(strong(15.0), self.p.text));
+            // The size of a part is not known.
+            if let Some(s) = size_for(m, q).filter(|_| !cut) {
+                t.append(&size_text(s), 8.0, part(FontId::proportional(13.0), self.p.muted));
+            }
+            t
+        };
+        let sound = is_sound(want.quality);
+        let same: Vec<_> = all.iter().filter(|(q, _)| if sound { is_sound(*q) } else { is_video(*q) }).collect();
+        let label = all.iter().find(|(q, _)| *q == want.quality).map_or_else(|| want.quality.label(), |(_, l)| l.clone());
+        ui.spacing_mut().interact_size.y = 38.0;
+        let shown = text(want.quality, &label);
+        if same.len() < 2 {
+            ui.label(shown);
+            return;
+        }
+        let list = egui::ComboBox::from_id_salt("format").selected_text(shown).width(150.0).height(340.0).show_ui(ui, |ui| {
+            ui.spacing_mut().interact_size.y = 32.0;
+            for (q, label) in same {
+                ui.selectable_value(&mut want.quality, *q, text(*q, label));
+            }
+        });
+        list.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, format!("Quality, {label}")));
     }
 
     /// Name, folder, languages and the part to keep.
@@ -560,14 +648,19 @@ impl Window {
         if m.is_photo() {
             return;
         }
-        ui.horizontal(|ui| {
-            label(ui, "Include");
-            let all: Vec<String> = hyper_dl::subtitles::choose(&m.subtitles, "all").iter().map(|s| s.language.clone()).collect();
-            let generated: Vec<String> = m.subtitles.iter().map(|s| s.language.clone()).filter(|l| !all.contains(l)).collect();
-            languages(ui, "Subtitles", &[all, generated].concat(), &mut want.subtitles);
-            let dubs: Vec<String> = m.dubs.iter().filter_map(|d| d.language.clone()).collect();
-            languages(ui, "Dubs", &dubs, &mut want.dubs);
-        });
+        let dubs: Vec<String> = m.dubs.iter().filter_map(|d| d.language.clone()).collect();
+        if !dubs.is_empty() || !m.subtitles.is_empty() {
+            ui.horizontal(|ui| {
+                label(ui, "Include");
+                let all: Vec<String> = hyper_dl::subtitles::choose(&m.subtitles, "all").iter().map(|s| s.language.clone()).collect();
+                let generated: Vec<String> = m.subtitles.iter().map(|s| s.language.clone()).filter(|l| !all.contains(l)).collect();
+                for (name, there, chosen) in [("Subtitles", [all, generated].concat(), &mut want.subtitles), ("Dubs", dubs, &mut want.dubs)] {
+                    if !there.is_empty() {
+                        languages(ui, name, &there, chosen);
+                    }
+                }
+            });
+        }
         ui.horizontal(|ui| {
             label(ui, "Only from");
             ui.add(field(&mut want.from, 62.0).hint_text("0:00"));
@@ -578,15 +671,26 @@ impl Window {
                 ui.label(RichText::new(e).color(p.bad));
             }
         });
+        let alone: Vec<_> = offers(m).into_iter().filter(|(q, _)| matches!(q, Quality::Cover | Quality::Subtitles)).collect();
+        if !alone.is_empty() {
+            ui.horizontal(|ui| {
+                label(ui, "Save just");
+                for (q, name) in alone {
+                    let on = want.quality == q;
+                    let b = egui::Button::new(name).fill(if on { p.hover } else { p.raised });
+                    if ui.add(b.stroke(if on { Stroke::new(1.5, p.accent) } else { Stroke::NONE })).clicked() {
+                        want.quality = if on { usual(&offers(m), self.core.settings().quality) } else { q };
+                    }
+                }
+            });
+        }
     }
 
     fn list(&mut self, ui: &mut Ui, r: &Arc<Resolved>) {
         let n = r.entries.len();
         let mut picked = self.look.as_mut().and_then(|l| l.picked.take()).unwrap_or_else(|| (0..n).collect());
-        let mut start = false;
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                start = self.primary(ui, &format!("Download {}", picked.len()), vec2(132.0, 36.0), !picked.is_empty());
                 quality_box(ui, "list-quality", &mut self.list_quality);
                 if ui.button(if picked.len() == n { "Select none" } else { "Select all" }).clicked() {
                     picked = if picked.len() == n { HashSet::new() } else { (0..n).collect() };
@@ -625,12 +729,7 @@ impl Window {
                 }
             }
         });
-        if start {
-            let mut which: Vec<usize> = picked.into_iter().collect();
-            which.sort_unstable();
-            self.core.download_some(r, which, self.list_quality, false);
-            self.close_link();
-        } else if let Some(l) = &mut self.look {
+        if let Some(l) = &mut self.look {
             l.picked = Some(picked);
         }
     }
@@ -1109,12 +1208,8 @@ fn line(ui: &Ui, rect: Rect, text: &str, font: FontId, color: Color32) {
 /// A menu to tick languages.
 fn languages(ui: &mut Ui, name: &str, all: &[String], chosen: &mut HashSet<String>) {
     let n = all.iter().filter(|l| chosen.contains(*l)).count();
-    let text = match (all.len(), n) {
-        (0, _) => format!("{name}: none"),
-        (a, n) if a == n => format!("{name}: all {a}"),
-        (a, n) => format!("{name}: {n} of {a}"),
-    };
-    ui.add_enabled_ui(!all.is_empty(), |ui| {
+    let text = if n == all.len() { format!("{name}: all {n}") } else { format!("{name}: {n} of {}", all.len()) };
+    ui.scope(|ui| {
         let menu = egui::containers::menu::MenuButton::new(text);
         let menu = menu.config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
         menu.ui(ui, |ui| {
@@ -1212,6 +1307,18 @@ pub fn offers(m: &MediaManifest) -> Vec<(Quality, String)> {
     v
 }
 
+/// The offer that comes closest to the usual quality.
+fn usual(offers: &[(Quality, String)], q: Quality) -> Quality {
+    let all = || offers.iter().map(|(q, _)| *q);
+    if all().any(|x| x == q) {
+        return q;
+    }
+    let fits = |x: &Quality| matches!((x, q), (Quality::Height(a), Quality::Height(b)) if *a <= b);
+    let smallest = || all().filter(|x| matches!(x, Quality::Height(_))).last();
+    let near = if matches!(q, Quality::Height(_)) { all().find(fits).or_else(smallest) } else { None };
+    near.or_else(|| all().next()).unwrap_or(Quality::Best)
+}
+
 /// Download size, when the site says and nothing is converted.
 pub fn size_for(m: &MediaManifest, q: Quality) -> Option<u64> {
     let (audio, cap) = q.parts();
@@ -1254,4 +1361,21 @@ fn style(ctx: &egui::Context, p: Palette, light: bool) {
         // Keyboard focus has to be visible, and egui draws it like hovering.
         v.widgets.hovered.bg_stroke = Stroke::new(1.0, p.muted);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_usual_quality_becomes_one_that_is_there() {
+        let list = |q: &[Quality]| q.iter().map(|q| (*q, q.label())).collect::<Vec<_>>();
+        use Quality::*;
+        let all = list(&[Height(2160), Height(720), Height(360), M4a, Mp3, Cover]);
+        for (wish, gets) in [(Best, Height(2160)), (Height(1080), Height(720)), (Height(144), Height(360)), (Mp3, Mp3), (Subtitles, Height(2160))] {
+            assert_eq!(usual(&all, wish), gets, "{wish:?}");
+        }
+        assert_eq!(usual(&list(&[Best, M4a]), Height(720)), Best);
+        assert_eq!(usual(&list(&[M4a, Mp3]), Height(720)), M4a);
+    }
 }

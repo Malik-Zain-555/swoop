@@ -94,6 +94,8 @@ pub struct Settings {
     /// Offer to download when a video link is copied.
     pub watch_clipboard: bool,
     pub light: bool,
+    /// Show name, folder, languages and the rest for a video, not only its quality.
+    pub more_options: bool,
 }
 
 impl Default for Settings {
@@ -116,6 +118,7 @@ impl Default for Settings {
             speed_limit: 0.0,
             watch_clipboard: true,
             light: false,
+            more_options: false,
         }
     }
 }

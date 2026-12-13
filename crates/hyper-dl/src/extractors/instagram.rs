@@ -123,6 +123,17 @@ fn pictures(node: &Value) -> Vec<&Value> {
     sizes
 }
 
+/// The pictures worth showing: among the sizes are square cuts of the same picture, and very small ones.
+fn covers(node: &Value) -> Vec<&Value> {
+    let all = pictures(node);
+    let shape = |c: &Value| Some(c["width"].as_f64()? / c["height"].as_f64().filter(|h| *h > 0.0)?);
+    let Some(whole) = all.first().and_then(|c| shape(c)) else { return all };
+    let good = |(i, c): &(usize, &Value)| {
+        *i == 0 || (c["width"].as_u64() >= Some(320) && shape(c).is_some_and(|s| (s / whole - 1.0).abs() < 0.03))
+    };
+    all.into_iter().enumerate().filter(good).map(|(_, c)| c).collect()
+}
+
 fn photo(node: &Value) -> Option<Stream> {
     let best = *pictures(node).first()?;
     let url = best["url"].as_str()?;
@@ -160,7 +171,7 @@ fn manifests(item: &Value, code: &str) -> Vec<MediaManifest> {
             let mut m = MediaManifest::new(SITE, id, title.clone());
             m.uploader = user.clone();
             m.streams = streams;
-            m.covers = pictures(node).iter().filter_map(|c| c["url"].as_str().map(String::from)).collect();
+            m.covers = covers(node).iter().filter_map(|c| c["url"].as_str().map(String::from)).collect();
             m.meta.track = text(&song["title"]);
             m.meta.artist = text(&song["display_artist"]).filter(|_| m.meta.track.is_some());
             m.meta.description = caption.clone();
@@ -320,6 +331,16 @@ mod tests {
     fn page(media: Value) -> String {
         let data = json!({"require": [["x", {"__bbox": {"result": {"data": {"xig_polaris_media": media}}}}]]});
         format!(r#"<script type="application/json" data-sjs>{{"a":1}}</script><script data-sjs>{data}</script>"#)
+    }
+
+    #[test]
+    fn covers_are_whole_and_not_tiny() {
+        let size = |w: u32, h: u32| json!({"url": format!("{w}x{h}"), "width": w, "height": h});
+        let node = json!({"image_versions2": {"candidates": [size(150, 150), size(480, 480), size(320, 569), size(720, 1280), size(240, 427)]}});
+        let urls: Vec<_> = covers(&node).iter().map(|c| c["url"].as_str().unwrap()).collect();
+        assert_eq!(urls, ["720x1280", "320x569"]);
+        let small = json!({"image_versions2": {"candidates": [size(150, 150)]}});
+        assert_eq!(covers(&small).len(), 1);
     }
 
     #[test]
