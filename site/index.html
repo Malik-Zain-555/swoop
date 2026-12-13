@@ -107,6 +107,7 @@
     const d = s.downloads.systems;
     document.getElementById("split").textContent = `Downloads by system: Windows ${d.windows}, macOS ${d.macos}, Linux ${d.linux}. Updated ${new Date(s.updated).toLocaleString()}.`;
     document.getElementById("numbers").hidden = false;
+    if (location.hash === "#numbers") document.getElementById("numbers").scrollIntoView();
   }).catch(() => {}); // the page is fine without them
   for (const b of document.querySelectorAll(".command button")) {
     b.onclick = async () => {
