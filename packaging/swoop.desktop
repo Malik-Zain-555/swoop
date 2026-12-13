@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Swoop
+GenericName=Video downloader
+Comment=Download videos from a link
+Exec=swoop %u
+Icon=swoop
+Terminal=false
+Categories=AudioVideo;Network;
+Keywords=download;video;youtube;instagram;mp3;
+StartupWMClass=swoop

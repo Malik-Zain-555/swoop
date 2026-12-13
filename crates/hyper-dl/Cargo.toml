@@ -1,0 +1,30 @@
+[package]
+name = "hyper-dl"
+description = "Native async media extractor + segmented downloader (YouTube, Instagram)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+# Read cookies from a local Firefox profile. Pulls in rusqlite with a bundled C SQLite,
+# so leave it off if you want a build with no C compiler involved.
+firefox-cookies = ["dep:rusqlite"]
+
+[dependencies]
+async-trait.workspace = true
+dirs.workspace = true
+futures.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+roxmltree = "0.21"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+url.workspace = true
+rusqlite = { version = "0.32", features = ["bundled"], optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["net", "io-util"] }

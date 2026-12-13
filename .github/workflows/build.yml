@@ -1,0 +1,62 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+env:
+  SWOOP_REPO: ${{ github.repository }}
+  SWOOP_STATS_URL: ${{ vars.SWOOP_STATS_URL }}
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows }
+          - { os: ubuntu-22.04, name: linux }
+          - { os: macos-latest, name: mac }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libgtk-3-dev
+      - run: cargo test --workspace
+      - run: node --test stats
+        if: matrix.name == 'linux'
+      - run: cargo build --release --workspace
+      - name: Windows files
+        if: matrix.name == 'windows'
+        shell: bash
+        run: mkdir out && cp target/release/Swoop.exe out/ && cp target/release/hyper-dl.exe out/
+      - name: Linux files
+        if: matrix.name == 'linux'
+        run: |
+          cargo install cargo-deb --locked
+          mkdir out
+          cargo deb -p hyper-dl-gui --no-build --output out/swoop.deb
+          tar czf out/swoop-linux.tar.gz -C target/release Swoop hyper-dl
+      - name: Mac files
+        if: matrix.name == 'mac'
+        run: |
+          mkdir out
+          sh packaging/mac.sh target/release/Swoop "$(target/release/Swoop --version | cut -d' ' -f2)"
+          ditto -c -k --keepParent Swoop.app out/Swoop-mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.name }}", path: out }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: cd out && sha256sum * > SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

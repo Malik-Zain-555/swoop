@@ -1,0 +1,57 @@
+[package]
+name = "hyper-dl-gui"
+description = "Download videos: hold a key over one in your browser, or paste a link"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version = "1.92"
+
+[[bin]]
+name = "Swoop"
+path = "src/main.rs"
+
+[dependencies]
+hyper-dl = { path = "../hyper-dl", features = ["firefox-cookies"] }
+ab_glyph = "0.2"
+dirs.workspace = true
+egui-phosphor = "0.15"
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "clipboard", "links", "accesskit"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+rfd = "0.18"
+serde.workspace = true
+serde_json.workspace = true
+tiny-skia = "0.12"
+tokio.workspace = true
+url.workspace = true
+
+[target.'cfg(not(windows))'.dependencies]
+arboard = { version = "3", default-features = false }
+eframe = { version = "0.38", default-features = false, features = ["x11", "wayland"] }
+trash = "5"
+
+[target.'cfg(windows)'.dependencies]
+memmap2 = "0.9"
+raw-window-handle = "0.6"
+tray-icon = { version = "0.28", default-features = false }
+windows = { version = "0.101", features = [
+    "Foundation", "Foundation_Collections", "Media_Control",
+    "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_Globalization", "Win32_Storage_FileSystem",
+    "Win32_System_Registry", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_Graphics_Dwm", "Win32_System_Variant", "Win32_System_Ole", "Win32_Security", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Shell",
+    "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[package.metadata.deb]
+name = "swoop"
+maintainer = "The Swoop contributors"
+copyright = "The Swoop contributors"
+section = "video"
+depends = "$auto, ffmpeg"
+recommends = "yt-dlp"
+assets = [
+    ["target/release/Swoop", "usr/bin/swoop", "755"],
+    ["../../packaging/swoop.desktop", "usr/share/applications/swoop.desktop", "644"],
+    ["../../packaging/swoop.png", "usr/share/icons/hicolor/256x256/apps/swoop.png", "644"],
+]
