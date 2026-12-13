@@ -12,6 +12,7 @@ pub mod manifest;
 pub mod mux;
 pub mod pipeline;
 pub mod subtitles;
+pub mod tools;
 pub mod util;
 pub mod ytdlp;
 

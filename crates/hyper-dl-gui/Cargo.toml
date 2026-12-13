@@ -48,8 +48,7 @@ name = "swoop"
 maintainer = "The Swoop contributors"
 copyright = "The Swoop contributors"
 section = "video"
-depends = "$auto, ffmpeg"
-recommends = "yt-dlp"
+depends = "$auto"
 assets = [
     ["target/release/Swoop", "usr/bin/swoop", "755"],
     ["../../packaging/swoop.desktop", "usr/share/applications/swoop.desktop", "644"],

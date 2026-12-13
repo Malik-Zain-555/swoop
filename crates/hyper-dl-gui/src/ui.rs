@@ -2,7 +2,9 @@
 
 use crate::{
     core::{size_text, time_text, Core, Job, State, Thumb},
-    draw, fonts, helpers, online,
+    draw, fonts,
+    helpers::Helpers,
+    online,
     settings::{Quality, Settings},
     win,
 };
@@ -189,8 +191,6 @@ pub struct Window {
     #[cfg(windows)]
     capturing: Option<&'static str>,
     cookie_note: Option<String>,
-    /// Helper programs that are not there, and when that was last checked.
-    missing: (Vec<&'static str>, Instant),
     #[cfg(windows)]
     install_problem: Option<String>,
 }
@@ -235,7 +235,6 @@ impl Window {
             #[cfg(windows)]
             capturing: None,
             cookie_note: None,
-            missing: (helpers::missing(), Instant::now()),
             #[cfg(windows)]
             install_problem: None,
         }
@@ -738,23 +737,23 @@ impl Window {
 
     /// A card with something to decide. Only the most important one is shown.
     fn notice(&mut self, ui: &mut Ui) {
-        if !self.missing.0.is_empty() && self.missing.1.elapsed() > Duration::from_secs(3) {
-            self.missing = (helpers::missing(), Instant::now());
-        }
         let s = self.core.settings();
         let update = self.core.update.lock().unwrap().clone();
-        if !self.missing.0.is_empty() {
-            ui.ctx().request_repaint_after(Duration::from_secs(3));
-            let what = self.missing.0.join(" and ");
-            let why = if self.missing.0.contains(&"ffmpeg") { "Without it most videos can't be saved." } else { "It opens the sites that Swoop can't open itself." };
-            let text = format!("{why} This installs it: {}", helpers::command());
-            self.card(ui, &format!("Swoop needs {what}"), &text, |ui, _| {
-                #[cfg(windows)]
-                if ui.button("Install").clicked() && !helpers::install() {
-                    ui.ctx().copy_text(helpers::command().into());
-                }
-                if ui.button("Copy command").clicked() {
-                    ui.ctx().copy_text(helpers::command().into());
+        let helpers = self.core.helpers();
+        if let Helpers::Getting(name, done) = helpers {
+            let what = if name == "ffmpeg" { "ffmpeg, which joins picture and sound" } else { "yt-dlp, which opens more sites" };
+            let text = format!("Getting {what}. This happens only once, and you can already paste links.");
+            self.card(ui, "Setting up", &text, |ui, me| {
+                ui.label(RichText::new(format!("{:.0}%", done * 100.0)).font(strong(15.0)));
+                let (rect, _) = ui.allocate_exact_size(vec2(130.0, 6.0), Sense::hover());
+                ui.painter().rect_filled(rect, 3, me.p.raised);
+                me.sweep(ui, Rect::from_min_size(rect.min, vec2((130.0 * done).max(6.0), 6.0)), 3);
+            });
+        } else if let Helpers::Failed(why) = helpers {
+            let text = format!("Without it some videos can't be saved. Check your connection. ({why})");
+            self.card(ui, "Swoop could not finish setting up", &text, |ui, me| {
+                if ui.button("Try again").clicked() {
+                    me.core.try_helpers.notify_one();
                 }
             });
         } else if let Some((version, page)) = update {
@@ -974,6 +973,7 @@ impl Window {
         let (detail, color) = match &state {
             _ if j.is_paused() && !state.is_over() => (format!("Paused at {:.0}%", j.fraction() * 100.0), self.p.accent),
             State::LookingUp => ("Looking it up".to_string(), self.p.muted),
+            State::Waiting if matches!(self.core.helpers(), Helpers::Getting("ffmpeg", _)) => ("Starts when Swoop is set up".into(), self.p.muted),
             State::Waiting => ("Waiting for its turn".into(), self.p.muted),
             State::Downloading => {
                 let mut s = format!("{:.0}%, {} of {}", j.fraction() * 100.0, size_text(done), size_text(total));

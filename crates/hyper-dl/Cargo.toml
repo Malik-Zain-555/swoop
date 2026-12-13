@@ -15,12 +15,14 @@ firefox-cookies = ["dep:rusqlite"]
 [dependencies]
 async-trait.workspace = true
 dirs.workspace = true
+flate2.workspace = true
 futures.workspace = true
 regex.workspace = true
 reqwest.workspace = true
 roxmltree = "0.21"
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 url.workspace = true

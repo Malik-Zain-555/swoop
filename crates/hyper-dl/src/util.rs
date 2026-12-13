@@ -61,12 +61,16 @@ pub fn script_json(html: &str, id: &str) -> Option<serde_json::Value> {
 }
 
 /// Where a helper program is: the `env` variable, next to our own executable (works from launchers with a
-/// bare PATH), in PATH, or where winget puts programs, which a running program's PATH does not know yet.
+/// bare PATH), in PATH, where winget puts programs, which a running program's PATH does not know yet, or where
+/// `tools` downloads them to.
 pub fn find_tool(name: &str, env: &str) -> Option<PathBuf> {
     if let Some(p) = std::env::var_os(env) {
         return Some(p.into());
     }
     let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    if let Some(only) = std::env::var_os("HYPERDL_TOOLS") {
+        return Some(PathBuf::from(only).join(file)).filter(|p| p.is_file());
+    }
     let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_path_buf()));
     let path = std::env::var_os("PATH").unwrap_or_default();
     let mut dirs: Vec<PathBuf> = beside.into_iter().chain(std::env::split_paths(&path)).collect();
@@ -84,6 +88,7 @@ pub fn find_tool(name: &str, env: &str) -> Option<PathBuf> {
         // Programs started from the desktop do not get these.
         dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
     }
+    dirs.extend(crate::tools::folder());
     dirs.into_iter().map(|d| d.join(&file)).find(|p| p.is_file())
 }
 

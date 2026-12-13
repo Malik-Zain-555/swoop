@@ -2,6 +2,7 @@
 //! downloads keep running while the window is hidden.
 
 use crate::{
+    helpers::Helpers,
     history::{self, Past},
     settings::{Quality, Settings},
     win,
@@ -17,7 +18,11 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use tokio::{runtime::Handle, sync::Semaphore, task::AbortHandle};
+use tokio::{
+    runtime::Handle,
+    sync::{Notify, Semaphore},
+    task::AbortHandle,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum State {
@@ -183,6 +188,9 @@ pub struct Core {
     pub update: Mutex<Option<(String, String)>>,
     /// A link the window should open.
     pub inbox: Mutex<Option<String>>,
+    helpers: Mutex<Helpers>,
+    /// Told when the user does not want to wait for the next try to get the helpers.
+    pub try_helpers: Notify,
     rt: Handle,
     jobs: Mutex<Vec<Arc<Job>>>,
     next_id: AtomicU64,
@@ -206,6 +214,8 @@ impl Core {
             hotkey_problem: Mutex::default(),
             inbox: Mutex::default(),
             update: Mutex::default(),
+            helpers: Mutex::new(Helpers::Ready),
+            try_helpers: Notify::new(),
             rt: rt.clone(),
             jobs: Mutex::default(),
             next_id: AtomicU64::new(1),
@@ -223,6 +233,38 @@ impl Core {
     /// The window to keep up to date, or none while it is closed.
     pub fn attach_window(&self, ctx: Option<egui::Context>) {
         *self.window.lock().unwrap() = ctx;
+    }
+
+    pub fn spawn(&self, f: impl std::future::Future<Output = ()> + Send + 'static) {
+        self.rt.spawn(f);
+    }
+
+    pub fn helpers(&self) -> Helpers {
+        self.helpers.lock().unwrap().clone()
+    }
+
+    pub fn set_helpers(&self, h: Helpers) {
+        *self.helpers.lock().unwrap() = h;
+        self.repaint();
+    }
+
+    /// Wait while the helpers are being downloaded, or until this one is there. True if that was so.
+    async fn wait_for_helpers(&self, only: Option<&str>) -> bool {
+        let mut waited = false;
+        while matches!(self.helpers(), Helpers::Getting(name, _) if only.is_none_or(|o| o == name)) {
+            waited = true;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        waited
+    }
+
+    /// Links that only yt-dlp opens may have to wait until it is there.
+    async fn resolve(&self, url: &str) -> Result<Arc<Resolved>, String> {
+        let first = self.engine.resolve(url).await;
+        if first.is_err() && self.wait_for_helpers(None).await {
+            return self.engine.resolve(url).await.map_err(|e| e.to_string());
+        }
+        first.map_err(|e| e.to_string())
     }
 
     /// Put the finished downloads of earlier days back into the list.
@@ -283,7 +325,7 @@ impl Core {
     pub fn look_up(self: &Arc<Self>, url: String, then: impl FnOnce(Result<Arc<Resolved>, String>) + Send + 'static) {
         let me = self.clone();
         self.rt.spawn(async move {
-            then(me.engine.resolve(&url).await.map_err(|e| e.to_string()));
+            then(me.resolve(&url).await);
             me.repaint();
         });
     }
@@ -344,8 +386,8 @@ impl Core {
     fn begin(self: &Arc<Self>, job: Arc<Job>) {
         let (me, j) = (self.clone(), job.clone());
         let task = self.rt.spawn(async move {
-            match me.engine.resolve(&j.url).await {
-                Err(e) => j.set(State::Failed(e.to_string())),
+            match me.resolve(&j.url).await {
+                Err(e) => j.set(State::Failed(e)),
                 Ok(r) if r.entries.len() == 1 && !r.list => {
                     let plan = me.plan(&r, 0, j.quality);
                     *j.title.lock().unwrap() = plan.entry.title.clone();
@@ -411,6 +453,8 @@ impl Core {
         let gate = self.gate.lock().unwrap().clone();
         let _turn = if plan.queued { gate.acquire().await.ok() } else { None };
         job.reset_progress();
+        // ffmpeg comes first, and a video that was found can do without the other.
+        self.wait_for_helpers(Some("ffmpeg")).await;
         job.set(State::LookingUp);
         let mut opts = plan.opts.clone();
         opts.download.control = job.control.lock().unwrap().clone();

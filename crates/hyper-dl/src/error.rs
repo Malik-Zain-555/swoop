@@ -53,6 +53,9 @@ pub enum Error {
     #[error("ffmpeg failed: {0}")]
     Mux(String),
 
+    #[error("{0}")]
+    Tool(String),
+
     #[error("cookies: {0}")]
     Cookies(String),
 

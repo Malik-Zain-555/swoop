@@ -140,6 +140,13 @@ pub fn uninstall(quiet: bool) {
     for name in ["settings.json", "history.json"] {
         let _ = Settings::path().map(|p| std::fs::remove_file(p.with_file_name(name)));
     }
+    if let Some(tools) = hyper_dl::tools::folder() {
+        for name in ["ffmpeg.exe", "yt-dlp.exe"] {
+            let _ = std::fs::remove_file(tools.join(name));
+        }
+        let _ = std::fs::remove_dir(&tools);
+        let _ = tools.parent().map(std::fs::remove_dir); // only if nothing else is in it
+    }
     let _ = Settings::path().and_then(|p| Some(std::fs::remove_dir(p.parent()?))); // only if nothing else is in it
     // A program cannot delete itself, so a command does it a moment later. Only the two files that are ours
     // go, and then the folder if it is empty.

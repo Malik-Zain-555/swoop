@@ -85,9 +85,18 @@ jobs:
           ~/.local/bin/hyper-dl --version
           xvfb-run -a -s "-screen 0 1200x900x24" bash -c '
             ~/.local/bin/swoop "https://www.youtube.com/watch?v=aqz-KE-bpKQ" & pid=$!
+            sleep 2
+            import -window root shots/linux-${{ matrix.arch }}-start.png
+            for i in $(seq 60); do [ -x ~/.local/share/Swoop/tools/yt-dlp ] && break; sleep 2; done
             sleep 12
             import -window root shots/linux-${{ matrix.arch }}.png
             kill $pid'
+          tools=~/.local/share/Swoop/tools
+          for i in $(seq 60); do [ -x "$tools/yt-dlp" ] && break; sleep 2; done
+          "$tools/ffmpeg" -version | head -1
+          "$tools/yt-dlp" --version
+          ~/.local/bin/hyper-dl --mp3 -o music https://www.w3schools.com/html/mov_bbb.mp4
+          ls -l music/*.mp3
           sh packaging/install.sh --uninstall
           test ! -e ~/.local/bin/swoop
           sudo apt-get install -y "./out/swoop-${{ matrix.deb }}.deb"
@@ -104,6 +113,12 @@ jobs:
           sleep 12
           pgrep -x Swoop
           screencapture -x shots/mac.png || true
+          tools="$HOME/Library/Application Support/Swoop/tools"
+          for i in $(seq 60); do [ -x "$tools/yt-dlp" ] && break; sleep 2; done
+          "$tools/ffmpeg" -version | head -1
+          "$tools/yt-dlp" --version
+          ./hyper-dl --mp3 -o music https://www.w3schools.com/html/mov_bbb.mp4
+          ls -l music/*.mp3
           pkill -x Swoop
           sh packaging/install.sh --uninstall
           test ! -e /Applications/Swoop.app

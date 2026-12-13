@@ -19,9 +19,13 @@ mac_folder() {
 uninstall() {
     if [ "$(uname -s)" = Darwin ]; then
         rm -rf "$(mac_folder)/Swoop.app"
+        tools="$HOME/Library/Application Support/Swoop/tools"
     else
+        tools="$share/Swoop/tools"
         rm -f "$bin/swoop" "$bin/hyper-dl" "$share/applications/swoop.desktop" "$share/icons/hicolor/256x256/apps/swoop.png"
     fi
+    rm -f "$tools/ffmpeg" "$tools/yt-dlp"
+    rmdir "$tools" 2>/dev/null || true
     say "Swoop is removed. Your downloads and settings are still there."
 }
 
@@ -32,20 +36,6 @@ check() {
     want=$(awk -v f="$1" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUMS.txt")
     if has sha256sum; then got=$(sha256sum "$tmp/$1"); else got=$(shasum -a 256 "$tmp/$1"); fi
     [ -n "$want" ] && [ "${got%% *}" = "$want" ] || fail "$1 is damaged, please try again"
-}
-
-helpers() {
-    missing=""
-    for t in ffmpeg yt-dlp; do has "$t" || missing="$missing $t"; done
-    [ -n "$missing" ] || return 0
-    if has brew; then how="brew install"
-    elif has apt-get; then how="sudo apt install"
-    elif has dnf; then how="sudo dnf install"
-    elif has pacman; then how="sudo pacman -S"
-    elif has zypper; then how="sudo zypper install"
-    elif has apk; then how="sudo apk add"
-    else how="Install"; fi
-    say "" "Swoop also needs these. Run:" "    $how$missing"
 }
 
 main() {
@@ -82,7 +72,7 @@ main() {
         ! has update-desktop-database || update-desktop-database "$share/applications" 2>/dev/null || true
         say "Swoop is installed. Open it from your app menu, or run: $bin/swoop"
     fi
-    helpers
+    say "It gets ffmpeg and yt-dlp by itself when it starts for the first time."
 }
 
 # Everything is in functions, so that half a download does nothing.

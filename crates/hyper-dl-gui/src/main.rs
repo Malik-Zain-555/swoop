@@ -68,6 +68,7 @@ fn main() -> eframe::Result {
     }
     let core = core::Core::new(rt.handle().clone(), settings).expect("an HTTP client");
     core.load_history();
+    helpers::start(&core);
     // Swoop <link> opens with that link.
     *core.inbox.lock().unwrap() = args.iter().find(|a| a.starts_with("http")).cloned();
     rt.spawn(online::run(core.clone()));
