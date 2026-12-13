@@ -6,6 +6,11 @@ Download videos by pointing at them. Hold a key over a video in your browser, sw
 
 YouTube, Instagram, X, TikTok, Reddit, plain video files, and through [yt-dlp](https://github.com/yt-dlp/yt-dlp) many other sites.
 
+[![Version](https://img.shields.io/github/v/release/Malik-Zain-555/swoop?label=version&color=ff8f55)](https://github.com/Malik-Zain-555/swoop/releases/latest)
+[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FMalik-Zain-555%2Fswoop%2Fstats%2Fdownloads.json)](https://malik-zain-555.github.io/swoop/#numbers)
+[![Users today](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FMalik-Zain-555%2Fswoop%2Fstats%2Ftoday.json)](https://malik-zain-555.github.io/swoop/#numbers)
+[![Users this month](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FMalik-Zain-555%2Fswoop%2Fstats%2Fmonth.json)](https://malik-zain-555.github.io/swoop/#numbers)
+
 ![The Swoop window](site/window.png)
 
 ## Install
@@ -31,7 +36,8 @@ irm https://github.com/Malik-Zain-555/swoop/releases/latest/download/install.ps1
 The files are not signed, so Windows and macOS ask before the first start when you downloaded them with a browser. On Windows: More
 info, Run anyway. On macOS: System Settings, Privacy & Security, Open Anyway. With the commands nothing asks.
 
-Swoop uses `ffmpeg` and `yt-dlp`. If they are missing it says so, and on Windows installs them with one click through winget.
+There is nothing else to install. On its first start Swoop downloads the two programs it works with, `ffmpeg` and `yt-dlp`, checks them,
+and later keeps its `yt-dlp` up to date. If you have them already, it uses yours.
 
 The wheel, the popup, the tray icon and starting with the system are there on Windows only. Linux and macOS have the window.
 
@@ -53,8 +59,10 @@ Settings. Keep that file private.
 
 ## Privacy
 
-Swoop has no accounts and no ads. It talks to the sites you download from, and to GitHub to see whether there is a new version. Builds
-with user counting ask first, and then send once a day the version and the system, without any id. See [stats](stats/README.md).
+Swoop has no accounts and no ads. It talks to the sites you download from, and to GitHub for `ffmpeg`, `yt-dlp` and new versions.
+
+To show how many people use it, Swoop fetches a tiny file from GitHub once a day, which counts your system and has no id. It tells you
+before the first time, and Settings can turn it off. See [stats](stats/README.md).
 
 ## Command line
 
@@ -86,7 +94,7 @@ crates/hyper-dl-cli/   the command line
 crates/hyper-dl-gui/   Swoop: the window, and for Windows the wheel (wheel.rs), finding the video under the pointer
                        (link.rs) and the installer (install.rs)
 packaging/  site/      the installers, Linux and macOS files, and the download page
-stats/                 the service that counts users
+stats/                 how users are counted
 ```
 
 Pushing a tag like `v0.5.0` makes GitHub build everything, try each installer and publish a release.

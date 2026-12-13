@@ -1,22 +1,16 @@
 # Counting users
 
-A small service that shows how many people use Swoop each day, week and month. It needs a free Cloudflare account.
+Shows how many people download Swoop and how many use it each day, week and month. It needs no server and no account: GitHub counts
+how often each file of a release is downloaded, and Swoop fetches a tiny file to be counted.
 
-```
-cd stats
-npx wrangler login
-npx wrangler d1 create swoop-stats          # put the printed id into wrangler.toml
-npx wrangler d1 execute swoop-stats --remote --file schema.sql
-npx wrangler deploy                         # prints the address
-```
+* The release `counter` has files like `day-windows.txt`. A copy of Swoop fetches the `day` file of its system once a day, and the
+  `week`, `month` and `new` files when that is its first day of the week, of the month, or at all.
+* [stats.yml](../.github/workflows/stats.yml) runs [collect.mjs](collect.mjs) every hour and puts the result into the branch `stats`:
+  [stats.json](https://raw.githubusercontent.com/Malik-Zain-555/swoop/stats/stats.json) and the badges.
+* The download page, the README and the Settings of Swoop show the numbers.
 
-On GitHub, add the address (without a slash at the end) as a repository variable named `SWOOP_STATS_URL`, under Settings,
-Secrets and variables, Actions, Variables. Versions built after that take part. Open the address to see the numbers.
+## What can be known
 
-For a badge in the README: `![users](https://img.shields.io/endpoint?url=ADDRESS/badge.json)`
-
-## What is sent
-
-Once a day: the version, `windows`, `linux` or `macos`, and whether it is the first report of this week, this month and at
-all. There is no id, and the service keeps no addresses. Swoop asks before the first report, and Settings can turn it off.
-The numbers are honest guesses: anybody could send made-up reports.
+There is no id, and GitHub only tells the owner of Swoop how often a file was downloaded. Not by whom, and not which reports belong
+together. Swoop says so before the first report, and Settings can turn it off, so people who said no are missing from the numbers.
+Days start at 0:00 UTC. Anybody could fetch the files by hand, so the numbers are honest guesses. Do not delete the `counter` release.

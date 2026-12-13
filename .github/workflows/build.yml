@@ -3,13 +3,12 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["site/**", "**.md"]
+    paths-ignore: ["site/**", "**.md", "stats/**", ".github/workflows/stats.yml"]
   pull_request:
 permissions:
   contents: read
 env:
   SWOOP_REPO: ${{ github.repository }}
-  SWOOP_STATS_URL: ${{ vars.SWOOP_STATS_URL }}
 jobs:
   build:
     strategy:

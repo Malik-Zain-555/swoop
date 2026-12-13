@@ -766,7 +766,7 @@ impl Window {
                 }
             });
         } else if online::counts() && !s.count_notice_seen {
-            let text = "Once a day Swoop sends its version and your system (like \"windows\") to be counted. No name, no id, \
+            let text = "Once a day Swoop fetches a tiny file from GitHub, so that your system (like \"windows\") is counted. No name, no id, \
                         nothing about what you download.";
             self.card(ui, "Help count how many people use Swoop", text, |ui, me| {
                 if ui.button("Fine").clicked() {
@@ -1042,12 +1042,16 @@ impl Window {
                 toggle(ui, p, &mut s.light, "Light colours");
             });
             if online::counts() {
-                option(ui, p, "Be counted", "Once a day, sends the version and the system, and nothing that could tell who you are.", |ui| {
+                option(ui, p, "Be counted", "Once a day, counts your system (like \"windows\") on GitHub. Nothing that could tell who you are.", |ui| {
                     toggle(ui, p, &mut s.be_counted, "Be counted");
                 });
             }
             ui.add_space(8.0);
-            ui.label(RichText::new(format!("Swoop {}", env!("CARGO_PKG_VERSION"))).color(p.muted).size(13.5));
+            let mut about = format!("Swoop {}", env!("CARGO_PKG_VERSION"));
+            if let Some(u) = self.core.users.lock().unwrap().filter(|u| u.month > 0) {
+                about += &format!(", used by {} this month and {} today", people(u.month), u.today);
+            }
+            ui.label(RichText::new(about).color(p.muted).size(13.5));
         });
         #[cfg(windows)]
         let hotkey_changed = s.hotkey != old.hotkey;
@@ -1272,6 +1276,10 @@ fn option(ui: &mut Ui, p: Palette, name: &str, help: &str, control: impl FnOnce(
             ui.with_layout(Layout::right_to_left(Align::Center), control);
         });
     });
+}
+
+fn people(n: u64) -> String {
+    if n == 1 { "1 person".into() } else { format!("{n} people") }
 }
 
 fn facts(m: &MediaManifest) -> String {

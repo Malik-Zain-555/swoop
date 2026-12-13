@@ -186,6 +186,8 @@ pub struct Core {
     pub hotkey_problem: Mutex<Option<String>>,
     /// A newer version and the page to get it from.
     pub update: Mutex<Option<(String, String)>>,
+    /// How many people use Swoop, once that is known.
+    pub users: Mutex<Option<crate::online::Users>>,
     /// A link the window should open.
     pub inbox: Mutex<Option<String>>,
     helpers: Mutex<Helpers>,
@@ -213,6 +215,7 @@ impl Core {
             settings: Mutex::new(settings),
             hotkey_problem: Mutex::default(),
             inbox: Mutex::default(),
+            users: Mutex::default(),
             update: Mutex::default(),
             helpers: Mutex::new(Helpers::Ready),
             try_helpers: Notify::new(),

@@ -32,6 +32,10 @@
   button { font: inherit; font-size: 15px; color: var(--text); background: var(--raised); border: 0; border-radius: 8px; padding: 7px 14px; cursor: pointer; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: center; }
   .pair img { width: 100%; height: auto; max-width: 440px; }
+  .numbers { display: flex; flex-wrap: wrap; gap: 20px 56px; margin: 0 0 20px; }
+  .numbers div { display: flex; flex-direction: column-reverse; }
+  .numbers dt { color: var(--muted); }
+  .numbers dd { margin: 0; font-size: 40px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; }
   @media (max-width: 640px) { .system, .pair { grid-template-columns: 1fr; } h1 { margin-top: 48px; } }
 </style>
 <main>
@@ -49,6 +53,17 @@
     <img src="popup.png" width="582" height="306" alt="The popup with three downloads and their buttons">
   </div>
 
+  <section id="numbers" hidden>
+    <h2>Who uses it</h2>
+    <dl class="numbers">
+      <div><dt>users today</dt><dd data-n="today"></dd></div>
+      <div><dt>users this week</dt><dd data-n="week"></dd></div>
+      <div><dt>users this month</dt><dd data-n="month"></dd></div>
+      <div><dt>downloads</dt><dd data-n="downloads"></dd></div>
+    </dl>
+    <p class="muted"><span id="split"></span> Counted without any id, only from people who were told and did not turn it off. <a href="https://github.com/Malik-Zain-555/swoop/tree/main/stats">How it works</a></p>
+  </section>
+
   <h2 id="systems">Install</h2>
   <div class="system"><h3>Windows</h3><div>
     <p><a href="https://github.com/Malik-Zain-555/swoop/releases/latest/download/Swoop.exe">Swoop.exe</a> for Windows 10 and 11. Open it and press Install. If Windows warns you, choose More info, then Run anyway.</p>
@@ -65,7 +80,7 @@
     <div class="command"><code>curl -fsSL https://github.com/Malik-Zain-555/swoop/releases/latest/download/install.sh | sh</code><button>Copy</button></div>
     <p class="muted">Or for Debian and Ubuntu: <a href="https://github.com/Malik-Zain-555/swoop/releases/latest/download/swoop-amd64.deb">swoop-amd64.deb</a>, <a href="https://github.com/Malik-Zain-555/swoop/releases/latest/download/swoop-arm64.deb">swoop-arm64.deb</a></p>
   </div></div>
-  <p class="muted" style="margin-top:24px">Swoop uses ffmpeg and yt-dlp, and helps you get them if they are missing. The files are not signed, which is why Windows and macOS ask. Download only what you have the right to.</p>
+  <p class="muted" style="margin-top:24px">There is nothing else to install: Swoop gets the programs it needs, ffmpeg and yt-dlp, on its first start. The files are not signed, which is why Windows and macOS ask. Download only what you have the right to.</p>
 </main>
 <script>
   const files = "https://github.com/Malik-Zain-555/swoop/releases/latest/download/";
@@ -86,6 +101,13 @@
   } else if (/Linux|X11/.test(ua)) {
     get.textContent = "Install on Linux";
   }
+  fetch("https://raw.githubusercontent.com/Malik-Zain-555/swoop/stats/stats.json").then((r) => r.json()).then((s) => {
+    const n = { today: s.active.day.users, week: s.active.week.users, month: s.active.month.users, downloads: s.downloads.total };
+    for (const e of document.querySelectorAll("[data-n]")) e.textContent = n[e.dataset.n].toLocaleString("en");
+    const d = s.downloads.systems;
+    document.getElementById("split").textContent = `Downloads by system: Windows ${d.windows}, macOS ${d.macos}, Linux ${d.linux}. Updated ${new Date(s.updated).toLocaleString()}.`;
+    document.getElementById("numbers").hidden = false;
+  }).catch(() => {}); // the page is fine without them
   for (const b of document.querySelectorAll(".command button")) {
     b.onclick = async () => {
       await navigator.clipboard.writeText(b.previousElementSibling.textContent);
