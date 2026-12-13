@@ -1979,7 +1979,7 @@ dependencies = [
 
 [[package]]
 name = "hyper-dl"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "async-trait",
  "dirs",
@@ -1999,7 +1999,7 @@ dependencies = [
 
 [[package]]
 name = "hyper-dl-cli"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "arboard",
@@ -2014,7 +2014,7 @@ dependencies = [
 
 [[package]]
 name = "hyper-dl-gui"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "ab_glyph",
  "arboard",

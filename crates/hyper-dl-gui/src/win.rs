@@ -3,7 +3,7 @@
 use crate::settings::Hotkey;
 use std::{
     os::windows::ffi::OsStrExt,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicIsize, Ordering::Relaxed},
         Condvar, Mutex,
@@ -186,8 +186,27 @@ pub fn first_copy() -> bool {
     }
 }
 
-/// Open a file or folder with its usual app.
+fn is_media(p: &Path) -> bool {
+    let kind = p.extension().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
+    ["mp4", "mkv", "webm", "mov", "ts", "mp3", "m4a", "opus", "ogg"].contains(&kind.as_str())
+}
+
+/// Swoop Player, if the user has it (github.com/Malik-Zain-555/swoop-player).
+fn player() -> Option<PathBuf> {
+    let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\SwoopPlayer.exe");
+    let mut buf = [0u16; 1024];
+    let mut n = size_of_val(&buf) as u32;
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, PCWSTR::null(), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as _), Some(&mut n)) };
+    r.is_ok().then(|| PathBuf::from(String::from_utf16_lossy(&buf[..(n as usize / 2).saturating_sub(1)]))).filter(|p| p.is_file())
+}
+
+/// Open a file or folder with its usual app, and videos and songs with Swoop Player if it is there.
 pub fn open(p: &Path) {
+    if let Some(player) = Some(p).filter(|p| is_media(p)).and_then(|_| player()) {
+        if std::process::Command::new(player).arg(p).spawn().is_ok() {
+            return;
+        }
+    }
     let _ = std::process::Command::new("explorer").arg(p).spawn();
 }
 
@@ -302,4 +321,15 @@ fn key_name(key: u16) -> String {
 pub fn needs_modifier(k: &Hotkey) -> bool {
     let types = matches!(k.key, 0x08 | 0x09 | 0x0D | 0x20 | 0x30..=0x39 | 0x41..=0x5A | 0x60..=0x6F | 0xBA..=0xC0 | 0xDB..=0xDF | 0xE2);
     types && !k.ctrl && !k.alt
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_videos_and_songs_go_to_the_player() {
+        assert!(is_media(Path::new("a b.MP4")) && is_media(Path::new("c.opus")));
+        assert!(!is_media(Path::new("cover.jpg")) && !is_media(Path::new("a.srt")) && !is_media(Path::new("folder")));
+    }
 }
