@@ -191,16 +191,20 @@ fn is_media(p: &Path) -> bool {
     ["mp4", "mkv", "webm", "mov", "ts", "mp3", "m4a", "opus", "ogg"].contains(&kind.as_str())
 }
 
-/// Swoop Player, if the user has it (github.com/Malik-Zain-555/swoop-player).
+/// Kinoro, if the user has it (github.com/Malik-Zain-555/kinoro). It was called Swoop Player at first.
 fn player() -> Option<PathBuf> {
-    let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\SwoopPlayer.exe");
+    let apps = "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths";
+    ["Kinoro.exe", "SwoopPlayer.exe"].iter().find_map(|name| installed(&HSTRING::from(format!("{apps}\\{name}"))))
+}
+
+fn installed(key: &HSTRING) -> Option<PathBuf> {
     let mut buf = [0u16; 1024];
     let mut n = size_of_val(&buf) as u32;
     let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, PCWSTR::null(), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as _), Some(&mut n)) };
     r.is_ok().then(|| PathBuf::from(String::from_utf16_lossy(&buf[..(n as usize / 2).saturating_sub(1)]))).filter(|p| p.is_file())
 }
 
-/// Open a file or folder with its usual app, and videos and songs with Swoop Player if it is there.
+/// Open a file or folder with its usual app, and videos and songs with Kinoro if it is there.
 pub fn open(p: &Path) {
     if let Some(player) = Some(p).filter(|p| is_media(p)).and_then(|_| player()) {
         if std::process::Command::new(player).arg(p).spawn().is_ok() {

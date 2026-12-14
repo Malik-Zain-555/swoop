@@ -52,7 +52,7 @@ To remove it: Installed apps on Windows, `curl -fsSL https://github.com/Malik-Za
 * **The popup:** shows downloads from the wheel in the corner of the screen, with buttons to pause, resume, stop, try again, open the file
   or its folder. Copy a video link and it offers to download that too.
 * Subtitles and dubs go into the video file, where the player lets you switch. Settings has the languages to take by default.
-* With [Swoop Player](https://github.com/Malik-Zain-555/swoop-player) installed, Open plays the download in it right away.
+* With [Kinoro](https://github.com/Malik-Zain-555/kinoro) installed, Open plays the download in it right away.
 * Closing the window keeps the wheel working. Quit from the tray icon.
 
 Instagram stories and profiles, Reddit and some other things need a login: export a `cookies.txt` from your browser and choose it in
