@@ -27,6 +27,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - id: quick
         uses: Malik-Zain-555/quickci@v1
+        with: { fast-builds: "true" }
       - if: steps.quick.outputs.skip != 'true' && (matrix.name == 'linux')
         run: |
           sudo apt-get update
