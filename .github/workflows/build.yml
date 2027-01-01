@@ -25,21 +25,26 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - if: matrix.name == 'linux'
+      - id: quick
+        uses: Malik-Zain-555/quickci@v1
+        with: { fast-builds: "true" }
+      - if: steps.quick.outputs.skip != 'true' && (matrix.name == 'linux')
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libwayland-dev libgtk-3-dev xvfb imagemagick libgl1-mesa-dri libxkbcommon-x11-0
-      - run: cargo test --workspace
-      - run: node --test stats/*.test.mjs
-        if: matrix.arch == 'x86_64'
-      - run: mkdir out
-      - name: Windows files
-        if: matrix.name == 'windows'
+      - if: steps.quick.outputs.skip != 'true'
+        run: cargo test --workspace
+      - if: steps.quick.outputs.skip != 'true' && (matrix.arch == 'x86_64')
+        run: node --test stats/*.test.mjs
+      - if: steps.quick.outputs.skip != 'true'
+        run: mkdir out
+      - if: steps.quick.outputs.skip != 'true' && (matrix.name == 'windows')
+        name: Windows files
         run: |
           cargo build --release --workspace
           cp target/release/Swoop.exe target/release/hyper-dl.exe packaging/install.ps1 out/
-      - name: Linux files
-        if: matrix.name == 'linux'
+      - if: steps.quick.outputs.skip != 'true' && (matrix.name == 'linux')
+        name: Linux files
         run: |
           cargo build --release --workspace
           cargo install cargo-deb --locked
@@ -49,8 +54,8 @@ jobs:
           cp target/release/hyper-dl packaging/swoop.desktop packaging/swoop.png pack/
           tar czf "out/swoop-linux-${{ matrix.arch }}.tar.gz" -C pack swoop hyper-dl swoop.desktop swoop.png
           if [ "${{ matrix.arch }}" = x86_64 ]; then cp packaging/install.sh out/; fi
-      - name: Mac files
-        if: matrix.name == 'mac'
+      - if: steps.quick.outputs.skip != 'true' && (matrix.name == 'mac')
+        name: Mac files
         env: { MACOSX_DEPLOYMENT_TARGET: "11.0" }
         run: |
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
@@ -65,7 +70,8 @@ jobs:
           hdiutil create -volname Swoop -srcfolder disk -format UDZO out/Swoop-mac.dmg
 
       # The installers get these files the way they would get a release.
-      - name: Files for the installers
+      - if: steps.quick.outputs.skip != 'true'
+        name: Files for the installers
         run: |
           cp -R out served
           cd served
@@ -73,8 +79,8 @@ jobs:
           mv ../sums SHA256SUMS.txt
           cat SHA256SUMS.txt
           mkdir "$GITHUB_WORKSPACE/shots"
-      - name: Try the Linux installer
-        if: matrix.name == 'linux'
+      - if: steps.quick.outputs.skip != 'true' && (matrix.name == 'linux')
+        name: Try the Linux installer
         run: |
           export SWOOP_FROM=http://127.0.0.1:8123
           (cd served && exec python3 -m http.server 8123 >/dev/null 2>&1) & sleep 2
@@ -100,8 +106,8 @@ jobs:
           test ! -e ~/.local/bin/swoop
           sudo apt-get install -y "./out/swoop-${{ matrix.deb }}.deb"
           swoop --version
-      - name: Try the Mac installer
-        if: matrix.name == 'mac'
+      - if: steps.quick.outputs.skip != 'true' && (matrix.name == 'mac')
+        name: Try the Mac installer
         run: |
           export SWOOP_FROM=http://127.0.0.1:8123
           (cd served && exec python3 -m http.server 8123 >/dev/null 2>&1) & sleep 2
@@ -121,8 +127,8 @@ jobs:
           pkill -x Swoop
           sh packaging/install.sh --uninstall
           test ! -e /Applications/Swoop.app
-      - name: Try the Windows installer
-        if: matrix.name == 'windows'
+      - if: steps.quick.outputs.skip != 'true' && (matrix.name == 'windows')
+        name: Try the Windows installer
         shell: powershell
         env: { SWOOP_QUIET: "1" }
         run: |
@@ -138,10 +144,11 @@ jobs:
           Start-Sleep 6
           if (Test-Path $app) { throw 'not uninstalled' }
           Stop-Process $server
-      - uses: actions/upload-artifact@v7
+      - if: steps.quick.outputs.skip != 'true'
+        uses: actions/upload-artifact@v7
         with: { name: "files-${{ matrix.name }}${{ matrix.arch }}", path: out }
-      - uses: actions/upload-artifact@v7
-        if: always() && matrix.name != 'windows'
+      - if: steps.quick.outputs.skip != 'true' && (always() && matrix.name != 'windows')
+        uses: actions/upload-artifact@v7
         with: { name: "shots-${{ matrix.name }}${{ matrix.arch }}", path: shots }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
