@@ -350,3 +350,5 @@ mod tests {
         assert!(links(" \n").is_empty());
     }
 }
+
+// Timing test for Quick CI: a one-line change.
